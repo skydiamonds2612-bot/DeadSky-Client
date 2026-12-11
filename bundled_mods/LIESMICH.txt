@@ -1,0 +1,4 @@
+Hier liegt der DeadSky-Mod (deadsky-client-1.21.1-*.jar).
+Der Launcher kopiert ihn beim Start mit Fabric automatisch in den Mods-Ordner.
+Erzeugen: im Ordner mod/ "gradle build" ausfuehren, die Jar aus mod/build/libs/ hierher kopieren
+(ohne -sources/-dev). Der GitHub-Workflow macht das automatisch.

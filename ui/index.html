@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>DeadSky Client</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#08090e; --bg2:#0d0f17; --panel:rgba(255,255,255,.04); --panel2:rgba(255,255,255,.07);
+  --line:rgba(255,255,255,.08); --text:#eceef7; --muted:#8c91a8; --faint:#5d627a;
+  --a1:#8b5cf6; --a2:#22d3ee; --good:#34d399; --bad:#fb7185; --warn:#fbbf24;
+  --grad:linear-gradient(135deg,#8b5cf6 0%,#5b8cff 55%,#22d3ee 100%);
+  --r:14px; --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14px;overflow:hidden;
+  background-image:radial-gradient(900px 500px at 85% -10%,rgba(139,92,246,.16),transparent 60%),radial-gradient(700px 500px at -5% 105%,rgba(34,211,238,.10),transparent 60%)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+input,select{font:inherit;color:inherit}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+.app{display:grid;grid-template-columns:236px 1fr;height:100vh}
+
+/* ---------- Seitenleiste ---------- */
+.side{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.015));border-right:1px solid var(--line);display:flex;flex-direction:column;padding:20px 14px 16px}
+.brand{display:flex;align-items:center;gap:12px;padding:2px 8px 22px}
+.brand svg{width:38px;height:38px;filter:drop-shadow(0 0 14px rgba(139,92,246,.6))}
+.brand b{display:block;font-size:17px;letter-spacing:.16em;font-weight:800;background:linear-gradient(90deg,#c4b5fd,#67e8f9,#f0abfc,#c4b5fd);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 8s linear infinite}
+.brand small{color:var(--muted);font-size:11px;letter-spacing:.2em}
+@keyframes flow{to{background-position:300% 0}}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;color:var(--muted);font-weight:600;text-align:left;position:relative;transition:.15s}
+.nav button svg{width:19px;height:19px;flex:none}
+.nav button:hover{background:var(--panel);color:var(--text)}
+.nav button.on{background:linear-gradient(90deg,rgba(139,92,246,.22),rgba(34,211,238,.06));color:#fff}
+.nav button.on::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--grad)}
+.badge{margin-left:auto;background:var(--grad);color:#fff;font-size:11px;font-weight:800;min-width:20px;height:20px;border-radius:10px;display:none;align-items:center;justify-content:center;padding:0 6px}
+.spacer{flex:1}
+.acct{display:flex;align-items:center;gap:11px;padding:11px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.acct b{display:block;font-size:13.5px}.acct small{color:var(--muted);font-size:11.5px}
+.avatar{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:800;color:#fff;flex:none;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.ver{color:var(--faint);font-size:11px;text-align:center;margin-top:12px;letter-spacing:.08em}
+
+/* ---------- Hauptbereich ---------- */
+.main{display:flex;flex-direction:column;min-width:0;height:100vh}
+.top{display:flex;align-items:center;gap:14px;padding:18px 28px 6px}
+.top h1{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.top .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:12.5px;font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.dot.on{background:var(--good);box-shadow:0 0 8px var(--good)}.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}
+.scroll{flex:1;overflow:auto;padding:12px 28px 28px}
+.page{display:none;animation:in .25s ease}.page.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- Bausteine ---------- */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card h3{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;font-weight:700}
+.grid{display:grid;gap:14px}.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:1fr 1fr}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 16px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);font-weight:650;transition:.15s;white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.11)}.btn:disabled{opacity:.5;cursor:default}
+.btn.primary{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 6px 22px -8px rgba(139,92,246,.8)}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.danger{background:rgba(251,113,133,.14);border-color:rgba(251,113,133,.35);color:#fda4af}
+.btn.sm{padding:6px 12px;font-size:13px;border-radius:9px}
+.input,.select{width:100%;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:11px;padding:10px 13px;outline:none;transition:.15s}
+.input:focus,.select:focus{border-color:rgba(139,92,246,.7);box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+.select{appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238c91a8' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;padding-right:34px}
+.select option{background:#12141d}
+.seg{display:inline-flex;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{padding:8px 16px;border-radius:9px;color:var(--muted);font-weight:650;transition:.15s}
+.seg button.on{background:var(--panel2);color:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.switch{position:relative;width:42px;height:24px;border-radius:12px;background:rgba(255,255,255,.12);transition:.2s;flex:none}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.switch.on{background:var(--grad)}.switch.on::after{left:21px}
+.row{display:flex;align-items:center;gap:14px}.row.sp{justify-content:space-between}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+.item .grow{flex:1;min-width:0}.item b{display:block}.item .d{color:var(--muted);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.empty{padding:26px;text-align:center;color:var(--faint)}
+.tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border-radius:6px;background:rgba(139,92,246,.16);color:#c4b5fd}
+label.f{display:block;color:var(--muted);font-size:12px;font-weight:650;margin:0 0 6px;letter-spacing:.04em}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* ---------- Home ---------- */
+.hero{position:relative;height:300px;border-radius:20px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(180deg,#1a1233 0%,#0e0b1c 55%,#08070f 100%)}
+.hero svg.art{position:absolute;inset:0;width:100%;height:100%}
+.hero .txt{position:absolute;left:34px;bottom:30px;right:34px}
+.hero h2{font-size:46px;font-weight:850;letter-spacing:-.02em;line-height:1.04;background:linear-gradient(90deg,#fff,#c4b5fd 45%,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:#b6bad0;margin:8px 0 14px;font-size:15px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:12.5px;font-weight:650;color:#dfe2f2;backdrop-filter:blur(6px)}
+.chip kbd{font:inherit;font-weight:800;color:#fff}
+.feat{position:relative;overflow:hidden}
+.feat::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--grad);opacity:.7}
+.feat h4{font-size:15px;margin:10px 0 6px}.feat p{color:var(--muted);font-size:13px;line-height:1.45}
+.rain{background:linear-gradient(90deg,#ff5f6d,#ffc371,#47e891,#22d3ee,#8b5cf6,#ff5f6d);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 6s linear infinite}
+
+/* ---------- Dock (Spielen) ---------- */
+.dock{display:flex;align-items:center;gap:22px;padding:16px 28px;border-top:1px solid var(--line);background:linear-gradient(180deg,rgba(13,15,23,.6),rgba(8,9,14,.95));backdrop-filter:blur(10px)}
+.dock .ctl{display:flex;flex-direction:column;gap:6px;width:190px}
+.dock .mid{flex:1;min-width:0}
+.dock .hint{font-size:12.5px;margin-top:7px;color:var(--muted)}
+.dock .st{font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;gap:10px}
+.bar{height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--grad);border-radius:5px;transition:width .3s}
+.bar.ind i{width:35%;animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+.play{height:58px;padding:0 54px;border-radius:16px;background:var(--grad);color:#fff;font-weight:850;font-size:18px;letter-spacing:.14em;box-shadow:0 10px 36px -10px rgba(139,92,246,.95),inset 0 1px 0 rgba(255,255,255,.35);transition:.18s;position:relative;overflow:hidden}
+.play:hover{transform:translateY(-2px);filter:brightness(1.1)}.play:active{transform:none}
+.play.stop{background:linear-gradient(135deg,#fb7185,#f43f5e);box-shadow:0 10px 36px -10px rgba(244,63,94,.9)}
+.play:disabled{filter:saturate(.4) brightness(.8);cursor:default;transform:none}
+
+/* ---------- Mods ---------- */
+.tools{display:flex;gap:10px;margin:16px 0}
+.tools .input{flex:1}
+.mini{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;font-weight:800;color:#fff;flex:none}
+.stat{font-variant-numeric:tabular-nums;color:var(--faint);font-size:12px}
+
+/* ---------- Freunde ---------- */
+.code{font-size:30px;font-weight:800;letter-spacing:.12em}
+.fr .name{font-weight:700}
+.world{color:var(--good);font-size:12.5px}
+.cols{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
+
+/* ---------- Konsole / Einstellungen ---------- */
+.console{height:calc(100vh - 150px);overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.55;color:#c9cde0;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.set{max-width:780px;display:flex;flex-direction:column;gap:14px}
+.fld{margin-bottom:14px}.fld:last-child{margin-bottom:0}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:4px;background:rgba(255,255,255,.12);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:4px solid #8b5cf6;box-shadow:0 0 14px rgba(139,92,246,.7);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:4px solid #8b5cf6;cursor:pointer}
+
+#toasts{position:fixed;right:22px;bottom:96px;display:flex;flex-direction:column;gap:10px;z-index:50}
+.toast{background:#171a26;border:1px solid var(--line);border-left:4px solid var(--a1);border-radius:12px;padding:12px 16px;max-width:380px;box-shadow:0 14px 40px rgba(0,0,0,.5);animation:in .2s ease;font-size:13.5px}
+.toast.bad{border-left-color:var(--bad)}.toast.good{border-left-color:var(--good)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" fill="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs>
+        <path d="M20 2 36 18 20 38 4 18Z" fill="url(#lg)" opacity=".18"/><path d="M20 2 36 18 20 38 4 18Z" stroke="url(#lg)" stroke-width="2.2" stroke-linejoin="round"/><path d="M4 18h32M20 2v36" stroke="url(#lg)" stroke-width="1.4" opacity=".7"/><circle cx="20" cy="18" r="3.4" fill="url(#lg)"/></svg>
+      <div><b>DEADSKY</b><small>CLIENT · V<span id="vnum">1</span></small></div>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-page="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+      <button data-page="mods"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>Mods</button>
+      <button data-page="friends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-5-6.7"/></svg>Freunde<span class="badge" id="fbadge">0</span></button>
+      <button data-page="console"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>Konsole</button>
+      <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
+    </nav>
+    <div class="spacer"></div>
+    <div class="acct"><div class="avatar" id="acAv">P</div><div><b id="acName">Player</b><small id="acMode">Offline-Konto</small></div></div>
+    <div class="ver">DEADSKY CLIENT v<span id="vnum2">1</span></div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <h1 id="title">Home</h1><div class="sp"></div>
+      <span class="pill" id="hubPill" style="cursor:pointer"><i class="dot" id="hubDot"></i><span id="hubTxt">Hub</span></span>
+    </header>
+
+    <div class="scroll" id="scroll">
+      <!-- HOME -->
+      <section class="page on" id="page-home">
+        <div class="hero">
+          <svg class="art" id="art" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice"></svg>
+          <div class="txt">
+            <h2>DeadSky Client</h2>
+            <p id="heroSub">Minecraft · Fabric · DeadSky-Menü</p>
+            <div class="chips"><span class="chip"><kbd>Rechte Shift</kbd> Menü</span><span class="chip"><kbd>C</kbd> Zoom</span><span class="chip">Freunde im Hauptmenü</span><span class="chip rain">Rainbow</span></div>
+          </div>
+        </div>
+        <div class="grid g3" style="margin-top:16px" id="feats"></div>
+        <div class="card" style="margin-top:16px"><h3>Freunde online</h3><div id="homeFriends" class="list"></div></div>
+      </section>
+
+      <!-- MODS -->
+      <section class="page" id="page-mods">
+        <div class="row sp"><div class="seg" id="modTabs"><button data-t="modrinth" class="on">Modrinth</button><button data-t="curseforge">CurseForge</button><button data-t="installed">Installiert</button></div><span class="muted small" id="modTarget"></span></div>
+        <div class="card" id="cfBanner" style="display:none;margin-top:14px"><label class="f">CurseForge-API-Key (kostenlos auf console.curseforge.com)</label><div class="row"><input class="input" id="cfKey" type="password" placeholder="API-Key einfügen"><button class="btn primary" id="cfSave">Speichern</button></div></div>
+        <div class="tools" id="modTools"><input class="input" id="modQ" placeholder="Mods suchen … (leer = beliebteste)"><button class="btn primary" id="modGo">Suchen</button></div>
+        <div class="list" id="modList"></div>
+      </section>
+
+      <!-- FRIENDS -->
+      <section class="page" id="page-friends"><div id="friendsBody"></div></section>
+
+      <!-- CONSOLE -->
+      <section class="page" id="page-console">
+        <div class="row sp" style="margin-bottom:12px"><span class="muted small">Spiel- und Launcher-Ausgabe</span><button class="btn sm" id="copyLog">Kopieren</button></div>
+        <pre class="console mono" id="console"></pre>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="page" id="page-settings">
+        <div class="set">
+          <div class="card"><h3>Konto</h3>
+            <div class="fld"><div class="seg" id="modeSeg"><button data-v="offline">Offline</button><button data-v="microsoft">Microsoft</button></div></div>
+            <div class="fld"><label class="f">Spielername</label><input class="input" id="sName" maxlength="16"></div>
+            <div class="fld" id="msBox"><label class="f">Azure-Client-ID (für Microsoft-Login)</label><input class="input" id="sClient"></div>
+          </div>
+          <div class="card"><h3>Spiel</h3>
+            <div class="fld"><label class="f">Arbeitsspeicher: <b id="ramVal"></b></label><input type="range" id="sRam" min="1024" max="16384" step="512"></div>
+            <div class="fld"><label class="f">Java-Pfad (leer = automatisch)</label><input class="input" id="sJava"></div>
+            <div class="fld"><label class="f">Zusätzliche JVM-Argumente</label><input class="input" id="sJvm"></div>
+            <div class="fld row sp"><div><b>DeadSky-Modus (Fabric + Mod)</b><div class="muted small">Aus = reines Vanilla-Minecraft ohne Menü und Mods</div></div><div class="switch" id="swFabric"></div></div>
+            <div class="fld row sp"><div><b>Snapshots anzeigen</b></div><div class="switch" id="swSnap"></div></div>
+            <div class="row" style="gap:10px"><button class="btn sm" id="openInst">Spielordner öffnen</button><button class="btn sm" id="openMods">Mods-Ordner öffnen</button></div>
+          </div>
+          <div class="card"><h3>Freunde-Hub</h3>
+            <div class="fld"><label class="f">Hub-Adresse (z. B. mein-server.de:25800 oder tls://mein-server.de:25800)</label><input class="input" id="sHub" placeholder="leer = Freunde-Funktion aus"></div>
+            <div class="fld"><label class="f">Hub-Schlüssel (falls der Hub einen verlangt)</label><input class="input" id="sHubKey" type="password"></div>
+            <div class="fld"><label class="f">Offline-Konten in meine Welt lassen</label><select class="select" id="sAllow"><option value="auto">Automatisch (an bei Offline-Konto)</option><option value="on">Immer an</option><option value="off">Aus (nur Microsoft-Konten)</option></select></div>
+          </div>
+          <div class="card"><h3>CurseForge</h3><div class="fld"><label class="f">API-Key</label><input class="input" id="sCf" type="password"></div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="dock" id="dock">
+      <div class="ctl"><label class="f" style="margin:0">Version</label><select class="select" id="ver"></select></div>
+      <div class="mid"><div class="st"><span id="stTxt">Bereit</span><span class="stat" id="stNum"></span></div><div class="bar" id="bar"><i id="barFill"></i></div><div class="hint" id="hint"></div></div>
+      <button class="play" id="play">SPIELEN</button>
+    </div>
+  </main>
+</div>
+<div id="toasts"></div>
+
+<script>
+const TOKEN=document.querySelector('meta[name=token]').content;
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,body){
+  const opt={headers:{'X-Token':TOKEN}};
+  if(body!==undefined){opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body)}
+  try{const r=await fetch('/api/'+path,opt);return await r.json()}catch(e){return{ok:false,error:'Keine Verbindung zum Launcher.'}}
+}
+function toast(msg,kind){const t=document.createElement('div');t.className='toast '+(kind||'');t.textContent=msg;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),kind==='bad'?7000:3800)}
+const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))%360;return h};
+const avatar=(n,cls='avatar')=>`<div class="${cls}" style="background:linear-gradient(135deg,hsl(${hue(n)} 70% 55%),hsl(${(hue(n)+50)%360} 70% 42%))">${esc((n||'?')[0].toUpperCase())}</div>`;
+const fmt=n=>Number(n||0).toLocaleString('de-DE');
+
+let S=null, logN=0, page='home', versionsFor=null;
+
+/* ---------- Hero-Grafik ---------- */
+(function art(){
+  let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  let s='<defs><radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".55"/><stop offset=".55" stop-color="#8b5cf6" stop-opacity=".12"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient><radialGradient id="moon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#e9e4ff"/><stop offset="1" stop-color="#b9a8ff" stop-opacity="0"/></radialGradient></defs>';
+  for(let i=0;i<90;i++)s+=`<circle cx="${rnd()*1200}" cy="${rnd()*210}" r="${.5+rnd()*1.4}" fill="#fff" opacity="${.15+rnd()*.7}"/>`;
+  s+='<circle cx="930" cy="90" r="190" fill="url(#glow)"/><circle cx="930" cy="90" r="46" fill="url(#moon)"/>';
+  const layer=(base,amp,col,w)=>{let y=base,o='';for(let x=0;x<1200;x+=w){y+=(rnd()-.5)*amp;y=Math.max(base-amp*2.2,Math.min(base+amp*2.2,y));y=Math.round(y/12)*12;o+=`<rect x="${x}" y="${y}" width="${w+1}" height="${320-y}" fill="${col}"/>`}return o};
+  s+=layer(205,36,'#2a2058',24)+layer(245,24,'#1a1340',24)+layer(280,14,'#0b0820',24);
+  $('#art').innerHTML=s;
+})();
+
+/* ---------- Navigation ---------- */
+const TITLES={home:'Home',mods:'Mods',friends:'Freunde',console:'Konsole',settings:'Einstellungen'};
+function go(p){
+  page=p;$$('.page').forEach(e=>e.classList.toggle('on',e.id==='page-'+p));
+  $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===p));
+  $('#title').textContent=TITLES[p];
+  $('#scroll').scrollTop=0;
+  if(p==='mods')modsEnter();
+  if(p==='console')scrollConsole(true);
+}
+$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.page)});
+$('#hubPill').onclick=()=>go('friends');
+
+/* ---------- Zustand ---------- */
+async function refresh(){
+  const r=await api('state?since='+logN);
+  if(!r.ok)return;
+  const first=!S;S=r;
+  if(r.logs.length){appendLog(r.logs);logN=r.log_n}
+  renderChrome();renderDock();
+  if(first){renderFeatures();fillSettings();loadVersions();}
+  renderHomeFriends();renderFriends();
+}
+function renderChrome(){
+  const c=S.cfg;
+  $('#vnum').textContent=$('#vnum2').textContent=S.version;
+  $('#acName').textContent=c.name||'Player';$('#acMode').textContent=c.mode==='microsoft'?'Microsoft-Konto':'Offline-Konto';
+  $('#acAv').outerHTML=avatar(c.name||'P').replace('class="avatar"','class="avatar" id="acAv"');
+  const h=S.hub;let dot='',txt='';
+  if(!h.configured){dot='';txt='Hub nicht eingerichtet'}else if(h.connected){dot='on';txt='Hub verbunden'}else{dot='bad';txt='Hub getrennt'}
+  $('#hubDot').className='dot '+dot;$('#hubTxt').textContent=txt;
+  const n=(h.invites||[]).length+(h.incoming||[]).length;
+  const b=$('#fbadge');b.style.display=n?'inline-flex':'none';b.textContent=n;
+  $('#heroSub').textContent=`Minecraft ${c.version||S.default_version} · ${c.fabric?'Fabric · DeadSky-Menü (Rechte Shift)':'Vanilla'}`;
+}
+function renderDock(){
+  const p=S.phase,pr=S.progress,btn=$('#play');
+  const bar=$('#bar'),fill=$('#barFill');
+  if(p==='running'){btn.textContent='BEENDEN';btn.className='play stop';btn.disabled=false;$('#stTxt').textContent='Minecraft läuft';$('#stNum').textContent='';bar.classList.remove('ind');fill.style.width='100%'}
+  else if(p==='preparing'){btn.textContent='STARTET …';btn.className='play';btn.disabled=true;$('#stTxt').textContent=pr.label||'Vorbereitung';
+    if(pr.total){bar.classList.remove('ind');fill.style.width=(100*pr.done/pr.total)+'%';$('#stNum').textContent=pr.done+' / '+pr.total}else{bar.classList.add('ind');fill.style.width='';$('#stNum').textContent=''}}
+  else{btn.textContent='SPIELEN';btn.className='play';btn.disabled=false;bar.classList.remove('ind');fill.style.width='0';
+    $('#stTxt').textContent=S.error?'Fehler: '+S.error:'Bereit';$('#stNum').textContent=''}
+  const v=$('#ver').value,have=S.bundled||[];
+  let hint='';
+  if(!S.cfg.fabric)hint='Vanilla-Modus: ohne DeadSky-Menü und Mods.';
+  else if(!have.length)hint='DeadSky-Mod nicht mitgeliefert (Entwickler-Build) - siehe README.';
+  else if(have.includes(v))hint='✓ DeadSky-Menü für '+esc(v)+' enthalten (Rechte Shift im Spiel).';
+  else hint='Für '+esc(v)+' gibt es kein DeadSky-Menü (verfügbar: '+have.map(esc).join(', ')+').';
+  $('#hint').innerHTML=hint;
+}
+$('#play').onclick=async()=>{
+  if(!S)return;
+  if(S.phase==='running'){await api('stop',{});return}
+  await saveCfg({version:$('#ver').value});
+  const r=await api('play',{});if(!r.ok)toast(r.error,'bad');refresh();
+};
+
+/* ---------- Versionen ---------- */
+async function loadVersions(){
+  const r=await api('versions?snapshots='+(S.cfg.snapshots?1:0));
+  if(!r.ok)return;
+  const sel=$('#ver');sel.innerHTML=r.versions.map(v=>`<option>${esc(v)}</option>`).join('');
+  const want=[S.cfg.version,S.default_version,r.latest].find(v=>v&&r.versions.includes(v));
+  if(want)sel.value=want;
+  if(r.offline)toast('Offline: nur installierte Versionen werden angezeigt.');
+  renderDock();
+}
+$('#ver').onchange=async()=>{await saveCfg({version:$('#ver').value});renderDock()};
+
+/* ---------- Home ---------- */
+function renderFeatures(){
+  $('#feats').innerHTML=S.features.map(f=>`<div class="card feat"><span class="tag">${esc(f.tag)}</span><h4>${/Rainbow/.test(f.title)?'<span class="rain">'+esc(f.title)+'</span>':esc(f.title)}</h4><p>${esc(f.desc)}</p></div>`).join('');
+}
+function renderHomeFriends(){
+  const h=S.hub,box=$('#homeFriends');
+  if(!h.configured){box.innerHTML='<div class="empty">Der Freunde-Hub ist noch nicht eingerichtet. <a href="#" id="toFr" style="color:#a78bfa">Jetzt einrichten</a></div>';const a=$('#toFr');if(a)a.onclick=e=>{e.preventDefault();go('friends')};return}
+  const on=(h.friends||[]).filter(f=>f.online);
+  box.innerHTML=on.length?on.map(f=>`<div class="item">${avatar(f.name,'avatar')}<div class="grow"><b>${esc(f.name)}</b>${f.world?`<span class="world">hostet „${esc(f.world)}“</span>`:'<span class="muted small">online</span>'}</div></div>`).join(''):'<div class="empty">Gerade ist kein Freund online.</div>';
+}
+
+/* ---------- Mods ---------- */
+let modTab='modrinth',hits=[];
+$('#modTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;modTab=b.dataset.t;$$('#modTabs button').forEach(x=>x.classList.toggle('on',x===b));modsEnter()});
+function modsEnter(){
+  const mc=$('#ver').value||S?.cfg.version||'';
+  $('#modTarget').textContent=mc?`Ziel: Minecraft ${mc} · Fabric`:'';
+  $('#cfBanner').style.display=(modTab==='curseforge'&&!S?.cfg.cf_key)?'block':'none';
+  $('#modTools').style.display=modTab==='installed'?'none':'flex';
+  if(modTab==='installed')loadInstalled();
+  else if(!hits.length||hits._tab!==modTab){hits=[];$('#modList').innerHTML='<div class="empty">Suchbegriff eingeben oder direkt auf „Suchen“ klicken.</div>'}
+}
+async function searchMods(){
+  const mc=$('#ver').value;if(!mc){toast('Bitte zuerst eine Version wählen.','bad');return}
+  $('#modList').innerHTML='<div class="empty">Suche …</div>';
+  const r=await api(`mods/search?source=${modTab}&mc=${encodeURIComponent(mc)}&q=${encodeURIComponent($('#modQ').value)}`);
+  if(!r.ok){$('#modList').innerHTML=`<div class="empty">${esc(r.error)}</div>`;return}
+  hits=r.hits;hits._tab=modTab;
+  $('#modList').innerHTML=hits.length?hits.map((h,i)=>`<div class="item">${avatar(h.title,'mini')}<div class="grow"><b>${esc(h.title)} <span class="muted small" style="font-weight:500">von ${esc(h.author)}</span></b><span class="d">${esc(h.desc)}</span></div><span class="stat">${fmt(h.downloads)} ↓</span><button class="btn primary sm" data-act="install" data-i="${i}">Installieren</button></div>`).join(''):'<div class="empty">Keine Treffer für diese Version.</div>';
+}
+async function loadInstalled(){
+  const mc=$('#ver').value;const r=await api('mods/installed?mc='+encodeURIComponent(mc));
+  if(!r.ok){$('#modList').innerHTML=`<div class="empty">${esc(r.error)}</div>`;return}
+  $('#modList').innerHTML=r.mods.length?r.mods.map(m=>`<div class="item">${avatar(m.title||m.file,'mini')}<div class="grow"><b>${esc(m.title||m.file)}</b><span class="d mono">${esc(m.file)}</span></div><span class="tag">${esc(m.source)}</span><button class="btn danger sm" data-act="remove" data-f="${esc(m.file)}">Entfernen</button></div>`).join(''):'<div class="empty">Noch keine Mods installiert.</div>';
+}
+$('#modGo').onclick=searchMods;$('#modQ').onkeydown=e=>{if(e.key==='Enter')searchMods()};
+$('#cfSave').onclick=async()=>{await saveCfg({cf_key:$('#cfKey').value});toast('Key gespeichert.','good');modsEnter()};
+$('#modList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const mc=$('#ver').value;
+  if(b.dataset.act==='install'){
+    const h=hits[+b.dataset.i];b.disabled=true;b.textContent='Lädt …';
+    const r=await api('mods/install',{...h,mc});
+    if(r.ok){toast(h.title+' installiert.','good');b.textContent='Installiert ✓'}
+    else{toast(r.error,'bad');b.disabled=false;b.textContent='Installieren';if(r.page)window.open(r.page,'_blank')}
+  }else if(b.dataset.act==='remove'){
+    await api('mods/remove',{mc,file:b.dataset.f});loadInstalled();
+  }
+});
+
+/* ---------- Freunde ---------- */
+let lastFr='';
+function renderFriends(){
+  const h=S.hub,key=JSON.stringify([h,page==='friends']);
+  if(key===lastFr)return;lastFr=key;
+  const body=$('#friendsBody');
+  if(page!=='friends'&&body.dataset.built&&!document.activeElement?.closest('#friendsBody')){/* trotzdem aktuell halten */}
+  const focus=document.activeElement&&document.activeElement.id;const val=focus==='addCode'?document.activeElement.value:'';
+  let html='';
+  if(!h.configured){
+    html=`<div class="card" style="max-width:720px"><h3>Freunde-Hub einrichten</h3>
+      <p class="muted" style="line-height:1.55;margin-bottom:14px">Mit Freunden spielen, ohne Portfreigabe: Der Hub vermittelt zwischen euch und leitet die Verbindung wie ein kleines VPN weiter. Eure Welt erscheint dann bei den Freunden im Mehrspieler-Menü wie eine LAN-Welt.</p>
+      <ol class="muted small" style="line-height:1.9;margin:0 0 16px 18px"><li>Starte <span class="mono" style="color:#c4b5fd">python hub_server.py</span> auf einem Rechner, den alle erreichen (Server mit öffentlicher IP oder Portfreigabe 25800).</li><li>Trage hier seine Adresse ein, z. B. <span class="mono" style="color:#c4b5fd">mein-server.de:25800</span>.</li><li>Tausche mit deinen Freunden die Freundescodes aus.</li></ol>
+      <div class="fld"><label class="f">Hub-Adresse</label><input class="input" id="hubAddr" placeholder="mein-server.de:25800"></div>
+      <div class="fld"><label class="f">Hub-Schlüssel (optional)</label><input class="input" id="hubKey" type="password"></div>
+      <button class="btn primary" id="hubGo">Verbinden</button></div>`;
+  }else{
+    const me=h.me;
+    html=`<div class="cols"><div class="grid" style="gap:14px">
+      <div class="card"><div class="row sp"><div><h3 style="margin-bottom:6px">Dein Freundescode</h3><div class="code mono rain">${me?esc(me.code):'· · · · · · · ·'}</div></div>
+        <div class="row" style="flex-direction:column;align-items:flex-end;gap:8px"><span class="pill"><i class="dot ${h.connected?'on':'bad'}"></i>${h.connected?'Hub verbunden':'Getrennt'}</span><button class="btn sm" data-act="copy" data-v="${me?esc(me.code):''}">Code kopieren</button></div></div>
+        ${h.error&&!h.connected?`<p class="small" style="color:var(--bad);margin-top:10px">${esc(h.error)}</p>`:''}</div>
+      ${h.joined?`<div class="card" style="border-color:rgba(52,211,153,.4)"><h3>Verbunden mit ${esc(h.joined.from)}</h3><p class="muted" style="line-height:1.55">Öffne in Minecraft <b>Mehrspieler</b> - die Welt <b>„${esc(h.joined.world)}“</b> erscheint unter den LAN-Welten. Falls nicht: Direktverbindung zu <span class="mono" style="color:#6ee7b7">${esc(h.joined.address)}</span>.</p><div class="row" style="margin-top:12px"><button class="btn sm" data-act="copy" data-v="${esc(h.joined.address)}">Adresse kopieren</button><button class="btn danger sm" data-act="leave">Trennen</button></div></div>`:''}
+      ${(h.invites||[]).length?`<div class="card"><h3>Einladungen</h3><div class="list">${h.invites.map(i=>`<div class="item fr">${avatar(i.from)}<div class="grow"><b class="name">${esc(i.from)}</b><span class="world">lädt dich in „${esc(i.world)}“ ein</span></div><button class="btn primary sm" data-act="join" data-id="${esc(i.iid)}">Beitreten</button><button class="btn sm" data-act="dismiss" data-id="${esc(i.iid)}">Ablehnen</button></div>`).join('')}</div></div>`:''}
+      <div class="card"><h3>Freunde</h3><div class="list">${(h.friends||[]).length?[...h.friends].sort((a,b)=>b.online-a.online||a.name.localeCompare(b.name)).map(f=>`<div class="item fr">${avatar(f.name)}<div class="grow"><b class="name">${esc(f.name)}</b>${f.online?(f.world?`<span class="world">hostet „${esc(f.world)}“</span>`:'<span class="muted small">online</span>'):'<span class="muted small">offline</span>'}</div><i class="dot ${f.online?'on':''}"></i><button class="btn sm" data-act="remove" data-id="${esc(f.id)}" title="Entfernen">✕</button></div>`).join(''):'<div class="empty">Noch keine Freunde. Gib rechts einen Freundescode ein.</div>'}</div></div>
+    </div><div class="grid" style="gap:14px">
+      <div class="card"><h3>Freund hinzufügen</h3><div class="row"><input class="input mono" id="addCode" placeholder="XXXXX-XXXXX" maxlength="12"><button class="btn primary" data-act="add">Senden</button></div></div>
+      ${(h.incoming||[]).length?`<div class="card"><h3>Anfragen</h3><div class="list">${h.incoming.map(r=>`<div class="item">${avatar(r.name)}<div class="grow"><b>${esc(r.name)}</b></div><button class="btn primary sm" data-act="accept" data-id="${esc(r.id)}">Annehmen</button><button class="btn sm" data-act="decline" data-id="${esc(r.id)}">✕</button></div>`).join('')}</div></div>`:''}
+      ${(h.outgoing||[]).length?`<div class="card"><h3>Gesendet</h3><div class="list">${h.outgoing.map(r=>`<div class="item">${avatar(r.name)}<div class="grow"><b>${esc(r.name)}</b><span class="muted small">wartet auf Antwort</span></div><button class="btn sm" data-act="cancel" data-id="${esc(r.id)}">Zurückziehen</button></div>`).join('')}</div></div>`:''}
+      <div class="card"><h3>So lädst du ein</h3><p class="muted small" style="line-height:1.6">Starte das Spiel, öffne deine Welt und klicke im Pausemenü auf <b>Freunde</b> → <b>Einladen</b>. Die Welt wird dabei automatisch für LAN geöffnet.</p></div>
+    </div></div>`;
+  }
+  body.innerHTML=html;body.dataset.built=1;
+  if(!h.configured){$('#hubAddr').value=S.cfg.hub_addr||''}
+  if(val){const a=$('#addCode');if(a){a.value=val;a.focus()}}
+}
+$('#friendsBody').addEventListener('click',async e=>{
+  if(e.target.id==='hubGo'){await saveCfg({hub_addr:$('#hubAddr').value,hub_key:$('#hubKey').value});toast('Verbinde …');setTimeout(refresh,800);return}
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act;let r;
+  if(a==='copy'){navigator.clipboard?.writeText(b.dataset.v);toast('Kopiert.','good');return}
+  if(a==='add'){r=await api('friends/add',{code:$('#addCode').value});if(r.ok)toast('Anfrage gesendet.','good')}
+  else if(a==='join'){r=await api('friends/join',{iid:b.dataset.id});if(r.ok)toast('Verbunden - öffne Minecraft → Mehrspieler.','good')}
+  else r=await api('friends/'+a,{id:b.dataset.id,iid:b.dataset.id});
+  if(r&&!r.ok)toast(r.error,'bad');
+  lastFr='';refresh();
+});
+$('#friendsBody').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='addCode')$('#friendsBody [data-act=add]').click()});
+
+/* ---------- Konsole ---------- */
+const con=$('#console');
+function appendLog(lines){
+  const stick=con.scrollTop+con.clientHeight>=con.scrollHeight-40;
+  con.textContent+=lines.map(l=>l[1]).join('\n')+'\n';
+  if(con.textContent.length>400000)con.textContent=con.textContent.slice(-300000);
+  if(stick)scrollConsole(true);
+}
+function scrollConsole(f){if(f)requestAnimationFrame(()=>con.scrollTop=con.scrollHeight)}
+$('#copyLog').onclick=()=>{navigator.clipboard?.writeText(con.textContent);toast('Log kopiert.','good')};
+
+/* ---------- Einstellungen ---------- */
+let saveT=null;
+async function saveCfg(upd){Object.assign(S.cfg,upd);return api('config',upd)}
+function debounced(upd){Object.assign(S.cfg,upd);clearTimeout(saveT);saveT=setTimeout(async()=>{const r=await api('config',upd);if(r.ok)toast('Gespeichert.','good')},500)}
+function fillSettings(){
+  const c=S.cfg;
+  $$('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.mode));
+  $('#msBox').style.display=c.mode==='microsoft'?'block':'none';
+  $('#sName').value=c.name||'';$('#sClient').value=c.ms_client_id||'';
+  $('#sRam').value=c.ram;$('#ramVal').textContent=(c.ram/1024).toFixed(1)+' GB';ramFill();
+  $('#sJava').value=c.java||'';$('#sJvm').value=c.jvm_args||'';
+  $('#swFabric').classList.toggle('on',!!c.fabric);$('#swSnap').classList.toggle('on',!!c.snapshots);
+  $('#sHub').value=c.hub_addr||'';$('#sHubKey').value=c.hub_key||'';$('#sCf').value=c.cf_key||'';
+  $('#sAllow').value=c.allow_offline===true?'on':c.allow_offline===false?'off':'auto';
+}
+$('#modeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;saveCfg({mode:b.dataset.v});fillSettings();toast('Gespeichert.','good')};
+const bind=(id,key,fn)=>$(id).addEventListener('input',e=>debounced({[key]:fn?fn(e.target.value):e.target.value}));
+bind('#sName','name');bind('#sClient','ms_client_id');bind('#sJava','java');bind('#sJvm','jvm_args');bind('#sHub','hub_addr');bind('#sHubKey','hub_key');bind('#sCf','cf_key');
+const ramFill=()=>{const r=$('#sRam'),p=100*(r.value-r.min)/(r.max-r.min);r.style.background=`linear-gradient(90deg,#8b5cf6 ${p}%,rgba(255,255,255,.12) ${p}%)`};
+$('#sRam').addEventListener('input',e=>{$('#ramVal').textContent=(e.target.value/1024).toFixed(1)+' GB';ramFill();debounced({ram:+e.target.value})});
+$('#sAllow').onchange=e=>{saveCfg({allow_offline:e.target.value==='auto'?null:e.target.value==='on'});toast('Gespeichert.','good')};
+$('#swFabric').onclick=async()=>{await saveCfg({fabric:!S.cfg.fabric});fillSettings();renderDock();renderChrome()};
+$('#swSnap').onclick=async()=>{await saveCfg({snapshots:!S.cfg.snapshots});fillSettings();loadVersions()};
+$('#openInst').onclick=()=>api('open/instance',{});$('#openMods').onclick=()=>api('open/mods',{});
+
+refresh();setInterval(refresh,1000);
+setInterval(()=>api('ping',{}),5000);api('ping',{});
+</script>
+</body>
+</html>
