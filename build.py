@@ -24,12 +24,24 @@ except ImportError:
     print("Hinweis: 'certifi' fehlt - unter macOS können HTTPS-Zertifikate fehlen. pip install certifi")
 
 sep = os.pathsep
+try:
+    import webview  # noqa: F401
+    cmd[-1:-1] = ["--collect-all", "webview"]
+    if sys.platform == "win32":
+        cmd[-1:-1] = ["--hidden-import", "clr"]
+except ImportError:
+    print("Hinweis: 'pywebview' fehlt - das Programm öffnet dann den Browser statt eines eigenen Fensters.")
 cmd[-1:-1] = ["--add-data", f"ui{sep}ui"]
 if list(Path("bundled_mods").glob("*.jar")):
     cmd[-1:-1] = ["--add-data", f"bundled_mods{sep}bundled_mods"]
 else:
     print("Hinweis: bundled_mods/ enthält keine .jar - der DeadSky-Mod wird NICHT eingebaut "
           "(erst 'gradle build' in mod/ ausführen und die Jar dorthin kopieren).")
+
+if Path("ms_client_id.txt").exists():
+    cmd[-1:-1] = ["--add-data", f"ms_client_id.txt{sep}."]
+else:
+    print("Hinweis: ms_client_id.txt fehlt - Microsoft-Login braucht dann eine eigene Client-ID in den Einstellungen.")
 
 subprocess.check_call(cmd)
 print("\nFertig: siehe Ordner dist/")

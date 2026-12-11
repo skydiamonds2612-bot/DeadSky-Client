@@ -29,6 +29,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -77,12 +78,37 @@ IS_32 = (not IS_ARM) and sys.maxsize <= 2 ** 32
 OS_ARCH = "x86" if IS_32 else ("arm64" if IS_ARM else "x86_64")
 
 
-def data_dir() -> Path:
+def default_data_dir() -> Path:
     if OS_NAME == "windows":
         return Path(os.environ.get("APPDATA", Path.home())) / ".deadsky"
     if OS_NAME == "osx":
         return Path.home() / "Library" / "Application Support" / "deadsky"
     return Path.home() / ".deadsky"
+
+
+def pointer_file() -> Path:
+    """Kleine Datei, die sich den gewählten Installationsordner merkt (liegt immer am selben Ort)."""
+    if OS_NAME == "windows":
+        return Path(os.environ.get("APPDATA", Path.home())) / "DeadSky-Ort.txt"
+    return default_data_dir().parent / ".deadsky-ort"
+
+
+def data_dir() -> Path:
+    try:
+        chosen = pointer_file().read_text(encoding="utf-8").strip()
+        if chosen:
+            return Path(chosen)
+    except OSError:
+        pass
+    return default_data_dir()
+
+
+def set_root(path: Path):
+    """Setzt den Installationsordner (und alle davon abgeleiteten Pfade) neu."""
+    g = globals()
+    g["ROOT"] = path
+    g["VERSIONS"], g["LIBS"], g["ASSETS"] = path / "versions", path / "libraries", path / "assets"
+    g["RUNTIME"], g["INSTANCES"], g["CONFIG"] = path / "runtime", path / "instances", path / "launcher_config.json"
 
 
 def app_dir() -> Path:
@@ -289,11 +315,28 @@ def substitute(s: str, variables: dict) -> str:
 
 
 # --------------------------------------------------------------------------- Microsoft-Login
-def ms_device_flow(client_id, log):
+def ms_builtin_id():
+    """Von dir (dem Entwickler) einmal registrierte App-Kennung, fest in der Programmdatei: ms_client_id.txt oder Umgebungsvariable."""
+    cid = os.environ.get("DEADSKY_MS_CLIENT_ID", "").strip()
+    if cid:
+        return cid
+    try:
+        for line in (app_dir() / "ms_client_id.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                return line
+    except OSError:
+        pass
+    return ""
+
+
+def ms_device_flow(client_id, log, prompt=None):
     r = http_json(MS_DEVICE_URL, {"client_id": client_id, "scope": MS_SCOPE}, form=True)
     if "device_code" not in r:
         raise RuntimeError(f"Microsoft-Login nicht möglich: {r.get('error_description', r)}")
     log(f">>> Öffne {r['verification_uri']} und gib den Code ein: {r['user_code']}")
+    if prompt:
+        prompt({"url": r["verification_uri"], "code": r["user_code"]})
     try:
         webbrowser.open(r["verification_uri"])
     except Exception:
@@ -306,6 +349,8 @@ def ms_device_flow(client_id, log):
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
             "client_id": client_id, "device_code": r["device_code"]}, form=True)
         if "access_token" in t:
+            if prompt:
+                prompt(None)
             return t
         err = t.get("error")
         if err == "authorization_pending":
@@ -313,15 +358,20 @@ def ms_device_flow(client_id, log):
         if err == "slow_down":
             interval += 5
             continue
+        if prompt:
+            prompt(None)
         raise RuntimeError(f"Login abgebrochen: {t.get('error_description', err)}")
+    if prompt:
+        prompt(None)
     raise RuntimeError("Login-Code abgelaufen.")
 
 
-def ms_login(cfg, log):
+def ms_login(cfg, log, prompt=None):
     """Gibt (name, uuid, minecraft_token) zurück."""
-    cid = cfg.get("ms_client_id", "").strip()
+    cid = cfg.get("ms_client_id", "").strip() or ms_builtin_id()
     if not cid:
-        raise RuntimeError("Bitte zuerst eine Azure-Client-ID eintragen (siehe README-Hinweis).")
+        raise RuntimeError("Für den Microsoft-Login fehlt die App-Kennung (Azure-Client-ID). "
+                           "Trage sie in den Einstellungen ein oder baue sie als ms_client_id.txt ein (siehe README).")
     acc = cfg.setdefault("ms_account", {})
     tok = None
     if acc.get("refresh_token"):
@@ -330,7 +380,7 @@ def ms_login(cfg, log):
         if "access_token" in t:
             tok = t
     if tok is None:
-        tok = ms_device_flow(cid, log)
+        tok = ms_device_flow(cid, log, prompt)
     acc["refresh_token"] = tok.get("refresh_token", acc.get("refresh_token", ""))
 
     xbl = http_json(XBL_URL, {"Properties": {"AuthMethod": "RPS", "SiteName": "user.auth.xboxlive.com",
@@ -558,6 +608,7 @@ class Core:
     def __init__(self, cfg, log, progress, extra_jvm=None):
         self.cfg, self.log, self.progress = cfg, log, progress
         self.extra_jvm = list(extra_jvm or [])
+        self.on_login = None
         self.game = instance_dir(cfg.get("version", ""), cfg.get("fabric", False))
 
     def ensure_fabric_api(self):
@@ -761,10 +812,14 @@ class Core:
             return "java"
 
     # -- Login
+    def set_login_prompt(self, info):
+        if self.on_login:
+            self.on_login(info)
+
     def auth(self):
         if self.cfg["mode"] == "microsoft":
             self.log("Microsoft-Login ...")
-            name, uid, token = ms_login(self.cfg, self.log)
+            name, uid, token = ms_login(self.cfg, self.log, self.set_login_prompt)
             save_cfg(self.cfg)
             self.log(f"Angemeldet als {name}")
             return name, uid, token, "msa"
@@ -857,14 +912,139 @@ def find_browser():
     return next((str(c) for c in cands if c.exists()), None)
 
 
+WEBVIEW2_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+WEBVIEW2_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"   # offizieller Evergreen-Bootstrapper von Microsoft
+
+
+def webview2_installed():
+    """Ist die WebView2-Runtime (Fensterkomponente von Windows) vorhanden?"""
+    if OS_NAME != "windows":
+        return True
+    try:
+        import winreg
+        for hive, path in ((winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients"),
+                           (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\EdgeUpdate\Clients"),
+                           (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\EdgeUpdate\Clients")):
+            try:
+                with winreg.OpenKey(hive, path + "\\" + WEBVIEW2_GUID) as k:
+                    version = winreg.QueryValueEx(k, "pv")[0]
+                    if version and version != "0.0.0.0":
+                        return True
+            except OSError:
+                continue
+    except Exception:  # noqa: BLE001
+        return True    # nicht prüfbar -> einfach versuchen
+    return False
+
+
+def install_webview2():
+    """Lädt die WebView2-Runtime und installiert sie; zeigt dabei einen Fortschrittsbalken. True bei Erfolg."""
+    state = {"text": "Wird heruntergeladen ...", "pct": 0.0, "done": False, "ok": False}
+
+    def work():
+        try:
+            target = Path(tempfile.gettempdir()) / "deadsky-webview2-setup.exe"
+            with urllib.request.urlopen(WEBVIEW2_URL, timeout=30) as r, open(target, "wb") as f:
+                total = int(r.headers.get("Content-Length") or 0)
+                got = 0
+                while True:
+                    chunk = r.read(65536)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    got += len(chunk)
+                    if total:
+                        state["pct"] = min(60.0, got * 60.0 / total)
+            state["text"], state["pct"] = "Wird installiert (bitte Windows-Rückfrage bestätigen) ...", 60.0
+            subprocess.run(["powershell", "-NoProfile", "-Command",
+                            f"Start-Process -FilePath '{target}' -ArgumentList '/silent','/install' -Verb RunAs -Wait"],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=900,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            state["ok"] = webview2_installed()
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        except Exception:  # noqa: BLE001
+            state["ok"] = False
+        state["pct"], state["done"] = 100.0, True
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    try:
+        import tkinter as tk
+        from tkinter import ttk
+        root = tk.Tk()
+        root.title(LAUNCHER_NAME)
+        root.geometry("420x130")
+        root.resizable(False, False)
+        root.configure(bg="#0b0820")
+        tk.Label(root, text=f"{LAUNCHER_NAME}: einmalige Einrichtung", bg="#0b0820", fg="#ffffff",
+                 font=("Segoe UI", 11, "bold")).pack(pady=(16, 2))
+        label = tk.Label(root, text="", bg="#0b0820", fg="#b9b4e6", font=("Segoe UI", 9))
+        label.pack()
+        bar = ttk.Progressbar(root, length=360, maximum=100)
+        bar.pack(pady=14)
+
+        def tick():
+            label.config(text=state["text"])
+            bar["value"] = state["pct"]
+            if state["done"]:
+                root.destroy()
+            else:
+                root.after(150, tick)
+
+        tick()
+        root.mainloop()
+    except Exception:  # noqa: BLE001
+        pass
+    thread.join(timeout=900)
+    return state["ok"]
+
+
+def native_window(url):
+    """Eigenes App-Fenster über pywebview (Edge WebView2 / WebKit). Blockiert, bis das Fenster geschlossen wird.
+
+    Gibt False zurück, wenn pywebview fehlt oder nicht starten kann (dann wird der Browser-Weg genutzt).
+    """
+    if os.environ.get("DEADSKY_BROWSER") == "1":
+        return False
+    try:
+        import webview  # pywebview
+        if not webview2_installed():
+            install_webview2()
+            if not webview2_installed():
+                return False
+        webview.create_window(LAUNCHER_NAME, url, width=1200, height=760, min_size=(960, 620),
+                              background_color="#0b0820")
+        store = ROOT / "webview"
+        store.mkdir(parents=True, exist_ok=True)
+        webview.start(storage_path=str(store))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def open_window(url):
+    """Öffnet die Oberfläche als eigenes App-Fenster (Edge/Chrome/Brave ohne Adressleiste)."""
     exe = find_browser()
     if exe:
-        args = [exe, f"--app={url}", f"--user-data-dir={ROOT / 'webprofile'}", "--window-size=1200,760",
-                "--no-first-run", "--no-default-browser-check", "--disable-features=Translate"]
+        prof = ROOT / "webprofile"
+        cache = Path(tempfile.gettempdir()) / "deadsky-webcache"
+        for d in (prof, cache):
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+        args = [exe, f"--app={url}", f"--user-data-dir={prof}", f"--disk-cache-dir={cache}",
+                "--window-size=1200,760", "--no-first-run", "--no-default-browser-check",
+                "--disable-features=Translate", "--disable-extensions"]
         try:
-            subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
+            proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(2.5)
+            # Läuft der Browser nach kurzer Zeit nicht mehr (Fehler), wird der Standardbrowser genommen.
+            if proc.poll() is None or proc.returncode == 0:
+                return True
         except OSError:
             pass
     webbrowser.open(url)
@@ -887,6 +1067,9 @@ class LauncherApp:
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.RLock()
         self.logs = collections.deque(maxlen=4000)
+        self.login = None          # {'url','code'} solange auf die Microsoft-Anmeldung gewartet wird
+        self.login_busy = False
+        self.login_error = ""
         self.log_n = 0
         self.progress = {"label": "", "done": 0, "total": 0}
         self.phase = "idle"          # idle | preparing | running
@@ -990,6 +1173,10 @@ class LauncherApp:
             return self.versions(q.get("snapshots") == "1")
         if route == "config":
             return self.set_config(body) if method == "POST" else {"ok": True, "cfg": self.public_cfg()}
+        if route == "login":
+            return self.start_login()
+        if route == "logout":
+            return self.logout()
         if route == "play":
             return self.play()
         if route == "stop":
@@ -1011,13 +1198,47 @@ class LauncherApp:
             return {"ok": True}
         return {"ok": False, "error": "Unbekannte Funktion."}
 
+    def set_login_prompt(self, info):
+        self.login = info
+
+    def start_login(self):
+        """Meldet das Microsoft-Konto sofort an (Gerätecode-Fenster in der Oberfläche)."""
+        with self.lock:
+            if self.login_busy:
+                return {"ok": True}
+            self.login_busy, self.login_error = True, ""
+
+        def work():
+            try:
+                self.log("Microsoft-Login ...")
+                name, _uid, _tok = ms_login(self.cfg, self.log, self.set_login_prompt)
+                with self.lock:
+                    save_cfg(self.cfg)
+                self.log(f"Angemeldet als {name}")
+            except Exception as e:  # noqa: BLE001
+                self.login_error = str(e)
+                self.log(f"Microsoft-Login fehlgeschlagen: {e}")
+            finally:
+                self.login, self.login_busy = None, False
+
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True}
+
+    def logout(self):
+        with self.lock:
+            self.cfg.pop("ms_account", None)
+            save_cfg(self.cfg)
+        return {"ok": True}
+
     def state(self, since):
         with self.lock:
             logs = [[n, t] for n, t in self.logs if n > since]
             return {"ok": True, "phase": self.phase, "progress": self.progress, "error": self.error,
                     "log_n": self.log_n, "logs": logs, "cfg": self.public_cfg(), "hub": self.hub.snapshot(),
                     "bundled": sorted(bundled_versions()), "features": FEATURES, "version": LAUNCHER_VERSION,
-                    "os": OS_NAME, "default_version": DEFAULT_VERSION}
+                    "os": OS_NAME, "default_version": DEFAULT_VERSION,
+                    "login": self.login, "login_busy": self.login_busy, "login_error": self.login_error,
+                    "ms_builtin": bool(ms_builtin_id()), "ms_name": (self.cfg.get("ms_account") or {}).get("name", "")}
 
     def manifest_cached(self):
         if self.manifest and time.time() - self.manifest_time < 600:
@@ -1081,6 +1302,7 @@ class LauncherApp:
             extra = [f"-Ddeadsky.api=http://127.0.0.1:{self.port}", f"-Ddeadsky.token={self.token}",
                      f"-Ddeadsky.offline={'true' if allow else 'false'}"]
             core = Core(cfg, self.log, self._progress, extra_jvm=extra)
+            core.on_login = self.set_login_prompt
             proc = core.launch()
             self.proc = proc
             self.phase = "running"
@@ -1184,8 +1406,104 @@ def existing_instance():
     return None
 
 
+def choose_install_dir():
+    """Erster Start: Der Spieler wählt Laufwerk/Ordner für alle Daten (Minecraft, Java, Mods). Gibt Path oder None zurück."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog, messagebox, ttk
+    except Exception:  # noqa: BLE001
+        return None
+    drives = []
+    if OS_NAME == "windows":
+        for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+            root_path = f"{letter}:\\"
+            if os.path.exists(root_path):
+                try:
+                    free = shutil.disk_usage(root_path).free / 1e9
+                    drives.append((root_path, f"{letter}:   ({free:.0f} GB frei)"))
+                except OSError:
+                    pass
+    default = default_data_dir()
+    if drives:
+        default = Path(drives[0][0]) / "DeadSky"
+        for d, _ in drives:
+            if d.upper().startswith("C"):
+                default = default_data_dir()
+    result = {"path": None}
+    win = tk.Tk()
+    win.title(LAUNCHER_NAME + " - Installation")
+    win.geometry("520x300")
+    win.resizable(False, False)
+    win.configure(bg="#0b0820")
+    bg, fg, sub = "#0b0820", "#ffffff", "#b9b4e6"
+    tk.Label(win, text=f"Willkommen bei {LAUNCHER_NAME}", bg=bg, fg=fg, font=("Segoe UI", 14, "bold")).pack(pady=(18, 2))
+    tk.Label(win, text="Wo sollen Minecraft, Java und deine Mods gespeichert werden?\nPlanen: ca. 2-4 GB freier Platz.",
+             bg=bg, fg=sub, font=("Segoe UI", 9), justify="center").pack()
+    var = tk.StringVar(value=str(default))
+    row = tk.Frame(win, bg=bg)
+    row.pack(pady=(16, 4))
+    if drives:
+        combo = ttk.Combobox(row, state="readonly", width=18, values=[label for _, label in drives])
+        combo.pack(side="left", padx=(0, 8))
+
+        def pick_drive(_e=None):
+            idx = combo.current()
+            if idx >= 0:
+                var.set(str(Path(drives[idx][0]) / "DeadSky"))
+        combo.bind("<<ComboboxSelected>>", pick_drive)
+    tk.Entry(win, textvariable=var, width=58).pack(pady=2)
+
+    def browse():
+        folder = filedialog.askdirectory(title="Ordner wählen")
+        if folder:
+            p = Path(folder)
+            var.set(str(p if p.name.lower() == "deadsky" else p / "DeadSky"))
+    ttk.Button(win, text="Ordner suchen ...", command=browse).pack(pady=6)
+    note = tk.Label(win, text="", bg=bg, fg="#ff8f8f", font=("Segoe UI", 9))
+    note.pack()
+
+    def accept():
+        target = Path(var.get().strip())
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            probe = target / ".schreibtest"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            free = shutil.disk_usage(target).free / 1e9
+        except OSError as e:
+            note.config(text=f"Hier kann nicht gespeichert werden: {e.strerror or e}")
+            return
+        if free < 2 and not messagebox.askyesno(LAUNCHER_NAME, f"Nur {free:.1f} GB frei. Trotzdem hier installieren?"):
+            return
+        result["path"] = target
+        win.destroy()
+    ttk.Button(win, text="Installieren", command=accept).pack(pady=8)
+    win.protocol("WM_DELETE_WINDOW", win.destroy)
+    win.mainloop()
+    return result["path"]
+
+
+def first_run_setup(force=False):
+    """Fragt beim ersten Start nach dem Installationsordner und merkt ihn sich."""
+    if not force and (pointer_file().exists() or (default_data_dir() / "launcher_config.json").exists()):
+        return
+    chosen = choose_install_dir()
+    if chosen is None:
+        if force:
+            return
+        chosen = default_data_dir()   # Fenster geschlossen oder tkinter fehlt: Standardordner
+    try:
+        pointer_file().parent.mkdir(parents=True, exist_ok=True)
+        pointer_file().write_text(str(chosen), encoding="utf-8")
+    except OSError:
+        return
+    set_root(chosen)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if "--no-window" not in argv and not existing_instance():
+        first_run_setup(force="--setup" in argv)
     ROOT.mkdir(parents=True, exist_ok=True)
     info = existing_instance()
     if info:
@@ -1201,7 +1519,10 @@ def main(argv=None):
         if sys.stdout:
             print(url, flush=True)
     else:
-        open_window(url)
+        if native_window(url):
+            app.last_ping = 0   # Fenster wurde geschlossen -> beenden, sobald nichts mehr läuft
+        else:
+            open_window(url)
     try:
         while not app.idle_expired():
             time.sleep(1)
