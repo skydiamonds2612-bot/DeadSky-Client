@@ -29,7 +29,7 @@ public class RainbowBlockOutlineModule extends Module {
                         outline.blockPos().getX() - outline.cameraX(),
                         outline.blockPos().getY() - outline.cameraY(),
                         outline.blockPos().getZ() - outline.cameraZ(),
-                        c[0], c[1], c[2], 1.0f);
+                        c[0], c[1], c[2], 1.0f, true);
                 return false;
             });
         }
