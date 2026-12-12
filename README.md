@@ -3,7 +3,14 @@
 Minecraft-Java-Launcher im modernen Look (Lunar/NoRisk-Stil) mit Mod-Manager (Modrinth + CurseForge),
 eigenem Fabric-Client-Mod (Ingame-Menü, Rainbow-Features) und Freundesliste mit Fake-LAN.
 
-## Schnellstart
+## Download (eine Datei)
+Im Repo unter **Releases** liegt nach jedem Build `DeadSky-Client.exe`. Nur diese eine Datei herunterladen und starten:
+1. Beim ersten Start wählst du den Speicherort (C:, D:, E: ...) und ob eine Desktop-Verknüpfung entstehen soll.
+2. Der Launcher legt dort den Ordner `DeadSky` an und kopiert sich selbst hinein. Dort liegt alles: Minecraft, Java, Mods, Einstellungen.
+3. Fehlende Windows-Komponenten (WebView2) und Minecraft samt Java, Fabric und DeadSky-Mod werden automatisch installiert, mit Fortschrittsanzeige.
+Danach kannst du die heruntergeladene `.exe` löschen und über die Verknüpfung oder die `.exe` im `DeadSky`-Ordner starten.
+
+## Schnellstart (Skript)
 1. Zip entpacken.
 2. Windows: `Start-Windows.bat` doppelklicken (installiert Python beim ersten Mal selbst, danach nochmal doppelklicken).
    Mac/Linux: `Start-Mac-Linux.command` ausführen. Oder direkt: `python launcher.py` (Python 3.9+, **kein tkinter nötig**).
@@ -63,3 +70,7 @@ Modrinth braucht keinen Key.
 - Neue Version: Eintrag in der Matrix von `build.yml` ergänzen und ggf. passende `compat`-Ordner wählen oder anlegen.
 - Programmdatei: `pip install pyinstaller certifi`, `python build.py`.
 - Alle drei Systeme + Mod automatisch: `.github/workflows/build.yml` (Tag `v*` oder „Run workflow“).
+
+
+## Replay
+Im Launcher unter **Replay** installierst du ReplayMod (oder Flashback) mit einem Klick und siehst deine Aufnahmen. Im Spiel: Rechts-Shift → **Replay**. Beim Spielstart zeigt DeadSky einen eigenen Ladebalken, im Hauptmenü steht „DeadSky Client“ über dem Logo.

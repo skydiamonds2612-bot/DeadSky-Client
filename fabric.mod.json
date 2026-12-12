@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "deadsky",
+  "version": "${version}",
+  "name": "DeadSky Client",
+  "description": "DeadSky Client (v2): Ingame-Menue, HUD-Editor, Info-Anzeigen, Rainbow-Effekte, Fast Place und mehr.",
+  "authors": ["DeadSky"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.deadsky.client.DeadSkyClient"]
+  },
+  "mixins": ["deadsky.mixins.json", "deadsky.extra.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "${minecraft_dep}",
+    "java": ">=${java_min}",
+    "fabric-api": "*"
+  }
+}

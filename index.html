@@ -150,6 +150,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <nav class="nav" id="nav">
       <button data-page="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
       <button data-page="mods"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>Mods</button>
+      <button data-page="replay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/></svg>Replay</button>
       <button data-page="friends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-5-6.7"/></svg>Freunde<span class="badge" id="fbadge">0</span></button>
       <button data-page="console"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>Konsole</button>
       <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
@@ -186,6 +187,18 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
         <div class="card" id="cfBanner" style="display:none;margin-top:14px"><label class="f">CurseForge-API-Key (kostenlos auf console.curseforge.com)</label><div class="row"><input class="input" id="cfKey" type="password" placeholder="API-Key einfügen"><button class="btn primary" id="cfSave">Speichern</button></div></div>
         <div class="tools" id="modTools"><input class="input" id="modQ" placeholder="Mods suchen … (leer = beliebteste)"><button class="btn primary" id="modGo">Suchen</button></div>
         <div class="list" id="modList"></div>
+      </section>
+
+      <!-- REPLAY -->
+      <section class="page" id="page-replay">
+        <div class="card" style="max-width:760px">
+          <h3>Replay-Aufnahmen</h3>
+          <p class="muted" style="line-height:1.55;margin-bottom:14px">Nimm deine Spiele auf und sieh sie danach mit freier Kamera an. Der Launcher installiert dafür einen fertigen Replay-Mod in deine Minecraft-Version (<span id="rpMc" class="mono" style="color:#c4b5fd"></span>).</p>
+          <div id="rpBackends" class="row" style="gap:10px;flex-wrap:wrap"></div>
+          <p class="muted small" style="margin-top:12px;line-height:1.6">ReplayMod nimmt automatisch auf, sobald du eine Welt betrittst. Ansehen: im Minecraft-Hauptmenü auf „Replay Viewer“. Flashback startest du im Spiel über sein Menü.</p>
+        </div>
+        <div class="row sp" style="margin:18px 0 8px;max-width:760px"><h3 style="margin:0">Deine Aufnahmen</h3><button class="btn sm" id="rpFolder">Ordner öffnen</button></div>
+        <div class="list" id="rpList" style="max-width:760px"></div>
       </section>
 
       <!-- FRIENDS -->
@@ -239,6 +252,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <div style="color:var(--mut,#9aa0b5);font-size:13.5px;margin-bottom:14px">Öffne die Seite und gib diesen Code ein:</div>
     <div id="loginCode" style="font-size:34px;font-weight:800;letter-spacing:4px;margin:8px 0 16px;user-select:all"></div>
     <button class="btn primary" id="loginOpen">Seite öffnen</button> <button class="btn sm" id="loginCopy">Code kopieren</button>
+    <div style="margin-top:12px"><button class="btn sm" id="loginSkip">Später / Offline spielen</button></div>
     <div style="color:var(--mut,#9aa0b5);font-size:12.5px;margin-top:14px">Dieses Fenster schließt sich automatisch, sobald du angemeldet bist.</div>
   </div></div>
 <div id="toasts"></div>
@@ -271,13 +285,14 @@ let S=null, logN=0, page='home', versionsFor=null;
 })();
 
 /* ---------- Navigation ---------- */
-const TITLES={home:'Home',mods:'Mods',friends:'Freunde',console:'Konsole',settings:'Einstellungen'};
+const TITLES={home:'Home',mods:'Mods',replay:'Replay',friends:'Freunde',console:'Konsole',settings:'Einstellungen'};
 function go(p){
   page=p;$$('.page').forEach(e=>e.classList.toggle('on',e.id==='page-'+p));
   $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===p));
   $('#title').textContent=TITLES[p];
   $('#scroll').scrollTop=0;
   if(p==='mods')modsEnter();
+  if(p==='replay')replayEnter();
   if(p==='console')scrollConsole(true);
 }
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.page)});
@@ -290,10 +305,16 @@ async function refresh(){
   const first=!S;S=r;
   if(r.logs.length){appendLog(r.logs);logN=r.log_n}
   renderChrome();renderDock();renderLogin();
-  if(first){renderFeatures();fillSettings();loadVersions();}
+  if(first){renderFeatures();fillSettings();loadVersions();firstRun();}
   renderHomeFriends();renderFriends();
 }
 let loginErrShown='';
+async function firstRun(){
+  if(!S.cfg.setup_done)api('prepare',{});
+  if(S.cfg.onboarded)return;
+  if(S.ms_builtin||S.cfg.ms_client_id){await api('config',{mode:'microsoft'});S.cfg.mode='microsoft';fillSettings();api('login',{})}
+  else await api('config',{onboarded:true});
+}
 function renderLogin(){
   const m=$('#loginModal'),l=S.login;
   if(l){$('#loginCode').textContent=l.code;m.style.display='flex';m.dataset.url=l.url}else m.style.display='none';
@@ -306,12 +327,13 @@ function renderLogin(){
 }
 $('#loginOpen').onclick=()=>window.open($('#loginModal').dataset.url,'_blank');
 $('#loginCopy').onclick=()=>{navigator.clipboard?.writeText($('#loginCode').textContent);toast('Code kopiert.','good')};
+$('#loginSkip').onclick=async()=>{const r=await api('login_cancel',{});if(r.ok){S.cfg=r.cfg;fillSettings();renderChrome();refresh()}};
 $('#msBtn').onclick=()=>{api('login',{});toast('Anmeldung gestartet ...','good')};
 $('#msOut').onclick=async()=>{await api('logout',{});toast('Abgemeldet.','good');refresh()};
 function renderChrome(){
   const c=S.cfg;
   $('#vnum').textContent=$('#vnum2').textContent=S.version;
-  $('#acName').textContent=c.name||'Player';$('#acMode').textContent=c.mode==='microsoft'?'Microsoft-Konto':'Offline-Konto';
+  $('#acName').textContent=(c.mode==='microsoft'&&S.ms_name)?S.ms_name:(c.name||'Player');$('#acMode').textContent=c.mode==='microsoft'?'Microsoft-Konto':'Offline-Konto';
   $('#acAv').outerHTML=avatar(c.name||'P').replace('class="avatar"','class="avatar" id="acAv"');
   const h=S.hub;let dot='',txt='';
   if(!h.configured){dot='';txt='Hub nicht eingerichtet'}else if(h.connected){dot='on';txt='Hub verbunden'}else{dot='bad';txt='Hub getrennt'}
@@ -383,7 +405,7 @@ async function searchMods(){
   const r=await api(`mods/search?source=${modTab}&mc=${encodeURIComponent(mc)}&q=${encodeURIComponent($('#modQ').value)}`);
   if(!r.ok){$('#modList').innerHTML=`<div class="empty">${esc(r.error)}</div>`;return}
   hits=r.hits;hits._tab=modTab;
-  $('#modList').innerHTML=hits.length?hits.map((h,i)=>`<div class="item">${avatar(h.title,'mini')}<div class="grow"><b>${esc(h.title)} <span class="muted small" style="font-weight:500">von ${esc(h.author)}</span></b><span class="d">${esc(h.desc)}</span></div><span class="stat">${fmt(h.downloads)} ↓</span><button class="btn primary sm" data-act="install" data-i="${i}">Installieren</button></div>`).join(''):'<div class="empty">Keine Treffer für diese Version.</div>';
+  $('#modList').innerHTML=hits.length?hits.map((h,i)=>`<div class="item">${avatar(h.title,'mini')}<div class="grow"><b>${esc(h.title)} <span class="muted small" style="font-weight:500">von ${esc(h.author)}</span></b><span class="d">${esc(h.desc)}</span></div><span class="stat">${fmt(h.downloads)} ↓</span>${h.installed?'<button class="btn sm" disabled>Installiert ✓</button>':`<button class="btn primary sm" data-act="install" data-i="${i}">Installieren</button>`}</div>`).join(''):'<div class="empty">Keine Treffer für diese Version.</div>';
 }
 async function loadInstalled(){
   const mc=$('#ver').value;const r=await api('mods/installed?mc='+encodeURIComponent(mc));
@@ -398,12 +420,29 @@ $('#modList').addEventListener('click',async e=>{
   if(b.dataset.act==='install'){
     const h=hits[+b.dataset.i];b.disabled=true;b.textContent='Lädt …';
     const r=await api('mods/install',{...h,mc});
-    if(r.ok){toast(h.title+' installiert.','good');b.textContent='Installiert ✓'}
+    if(r.ok){toast(h.title+' installiert.','good');h.installed=true;b.textContent='Installiert ✓'}
     else{toast(r.error,'bad');b.disabled=false;b.textContent='Installieren';if(r.page)window.open(r.page,'_blank')}
   }else if(b.dataset.act==='remove'){
     await api('mods/remove',{mc,file:b.dataset.f});loadInstalled();
   }
 });
+
+/* ---------- Replay ---------- */
+async function replayEnter(){
+  const mc=$('#ver').value||S?.cfg.version||'';
+  const r=await api('replay/status?mc='+encodeURIComponent(mc));
+  if(!r.ok){$('#rpList').innerHTML=`<div class="empty">${esc(r.error||'Fehler')}</div>`;return}
+  $('#rpMc').textContent=r.mc;
+  $('#rpBackends').innerHTML=r.backends.map(b=>`<div class="pill"><i class="dot ${b.installed?'on':'bad'}"></i>${esc(b.title)}: ${b.installed?'installiert':'nicht installiert'}</div>`).join('')+
+    (r.backends.some(b=>b.installed)?'':'<button class="btn primary" id="rpInstall">Replay-Mod installieren</button>');
+  const ib=$('#rpInstall');if(ib)ib.onclick=async()=>{ib.disabled=true;ib.textContent='Installiere …';const x=await api('replay/install',{mc});
+    if(x.ok)toast(x.title+' installiert.','good');else toast(x.error,'bad');replayEnter()};
+  const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+  $('#rpList').innerHTML=r.recordings.length?r.recordings.map(x=>`<div class="item">${avatar(x.name,'mini')}<div class="grow"><b>${esc(x.name)}</b><span class="d">${new Date(x.time*1000).toLocaleString('de-DE')} · ${kb(x.size)}</span></div><button class="btn danger sm" data-rdel="${esc(x.name)}">Löschen</button></div>`).join(''):'<div class="empty">Noch keine Aufnahmen vorhanden.</div>';
+}
+$('#rpFolder').onclick=()=>api('replay/folder',{mc:$('#ver').value});
+$('#rpList').addEventListener('click',async e=>{const b=e.target.closest('[data-rdel]');if(!b)return;
+  if(!confirm('Aufnahme wirklich löschen?'))return;await api('replay/delete',{mc:$('#ver').value,name:b.dataset.rdel});replayEnter()});
 
 /* ---------- Freunde ---------- */
 let lastFr='';

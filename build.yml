@@ -1,0 +1,178 @@
+name: Build DeadSky Client
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  mod:
+    name: mod ${{ matrix.mc }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: "1.20.1"
+            dep: ">=1.20 <=1.20.1"
+            java: "17"
+            loom: "1.7-SNAPSHOT"
+            gradle: "8.10.2"
+            compat: "hud_old,label_5,outline_old"
+          - mc: "1.20.4"
+            dep: ">=1.20.2 <=1.20.4"
+            java: "17"
+            loom: "1.7-SNAPSHOT"
+            gradle: "8.10.2"
+            compat: "hud_old,label_5,outline_old"
+          - mc: "1.20.6"
+            dep: ">=1.20.5 <=1.20.6"
+            java: "21"
+            loom: "1.7-SNAPSHOT"
+            gradle: "8.10.2"
+            compat: "hud_old,label_6,outline_1211"
+          - mc: "1.21.1"
+            dep: ">=1.21 <=1.21.1"
+            java: "21"
+            loom: "1.7-SNAPSHOT"
+            gradle: "8.10.2"
+            compat: "hud_new,label_6,outline_1211"
+            yarn: "1.21.1+build.3"
+            fapi: "0.105.0+1.21.1"
+          - mc: "1.21.3"
+            dep: ">=1.21.2 <=1.21.3"
+            java: "21"
+            loom: "1.9-SNAPSHOT"
+            gradle: "8.12"
+            compat: "hud_new,label_state,outline_1214"
+          - mc: "1.21.4"
+            dep: "~1.21.4"
+            java: "21"
+            loom: "1.9-SNAPSHOT"
+            gradle: "8.12"
+            compat: "hud_new,label_state,outline_1214"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ matrix.gradle }}
+      - name: Versionen ermitteln
+        id: ver
+        run: |
+          MC="${{ matrix.mc }}"
+          YARN="${{ matrix.yarn }}"
+          FAPI="${{ matrix.fapi }}"
+          if [ -z "$YARN" ]; then
+            YARN=$(curl -fsSL "https://meta.fabricmc.net/v2/versions/yarn/$MC" | jq -r '.[0].version')
+          fi
+          if [ -z "$FAPI" ]; then
+            FAPI=$(curl -fsSL "https://api.modrinth.com/v2/project/P7dR8mSH/version?game_versions=%5B%22$MC%22%5D&loaders=%5B%22fabric%22%5D" | jq -r '.[0].version_number')
+          fi
+          echo "yarn=$YARN fabric-api=$FAPI"
+          echo "yarn=$YARN" >> "$GITHUB_OUTPUT"
+          echo "fapi=$FAPI" >> "$GITHUB_OUTPUT"
+      - run: >
+          gradle build --no-daemon
+          -Pminecraft_version="${{ matrix.mc }}"
+          "-Pminecraft_dep=${{ matrix.dep }}"
+          "-Pyarn_mappings=${{ steps.ver.outputs.yarn }}"
+          "-Pfabric_version=${{ steps.ver.outputs.fapi }}"
+          -Ploom_version="${{ matrix.loom }}"
+          -Pjava_version="${{ matrix.java }}"
+          -Pcompat_dirs="${{ matrix.compat }}"
+          -Parchives_base_name="deadsky-client-${{ matrix.mc }}"
+        working-directory: mod
+      - run: rm -f mod/build/libs/*-sources.jar mod/build/libs/*-dev.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deadsky-mod-${{ matrix.mc }}
+          path: mod/build/libs/*.jar
+
+  build:
+    needs: mod
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: DeadSky-Client-windows
+            path: dist/DeadSky-Client.exe
+          - os: macos-latest
+            artifact: DeadSky-Client-macos
+            path: dist/DeadSky-Client.app
+          - os: ubuntu-latest
+            artifact: DeadSky-Client-linux
+            path: dist/DeadSky-Client
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deadsky-mod-*
+          merge-multiple: true
+          path: bundled_mods
+      - run: python -m pip install pyinstaller certifi
+      - name: pywebview (eigenes Fenster) auf Windows und macOS
+        if: runner.os != 'Linux'
+        run: python -m pip install pywebview
+      - run: python build.py
+      - name: Selbsttest der Programmdatei (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/DeadSky-Client.exe -ArgumentList '--selftest' -Wait -PassThru
+          Get-Content "$env:TEMP/deadsky-selftest.txt"
+          exit $p.ExitCode
+      - name: macOS-App zippen
+        if: runner.os == 'macOS'
+        run: cd dist && zip -r DeadSky-Client-macos.zip DeadSky-Client.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.os == 'macOS' && 'dist/DeadSky-Client-macos.zip' || matrix.path }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+
+  release:
+    name: Release mit einer einzigen Datei
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DeadSky-Client-*
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find out -type f
+          cp out/DeadSky-Client-windows/DeadSky-Client.exe DeadSky-Client.exe
+          cp out/DeadSky-Client-linux/DeadSky-Client DeadSky-Client-linux
+          cp out/DeadSky-Client-macos/DeadSky-Client-macos.zip DeadSky-Client-macos.zip
+          gh release create "v2.${{ github.run_number }}" DeadSky-Client.exe DeadSky-Client-linux DeadSky-Client-macos.zip \
+            --repo "$GITHUB_REPOSITORY" --title "DeadSky Client V2 (Build ${{ github.run_number }})" \
+            --notes "Windows: nur DeadSky-Client.exe herunterladen und starten. Alles Weitere wird beim ersten Start installiert."

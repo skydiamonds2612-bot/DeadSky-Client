@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "package": "dev.deadsky.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "MinecraftClientAccessor",
+    "ClientPlayerInteractionManagerAccessor",
+    "GameRendererMixin",
+    "SplashOverlayMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

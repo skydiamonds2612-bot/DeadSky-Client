@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "dev.deadsky.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "SimpleOptionAccessor",
+    "InGameHudMixin",
+    "PlayerEntityRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

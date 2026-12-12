@@ -138,6 +138,7 @@ DEFAULT_CFG = {
     "jvm_args": "",
     "ms_client_id": "",
     "onboarded": False,
+    "setup_done": False,
     "ms_account": {},
     "cf_key": "",
     "allow_offline": None,   # None = automatisch (an, wenn Offline-Konto)
@@ -854,11 +855,11 @@ class Core:
         return name, offline_uuid(name), "0", "legacy"
 
     # -- Start
-    def launch(self):
+    def prepare(self):
+        """Lädt/prüft alles, was zum Start nötig ist (Minecraft, Bibliotheken, Assets, Java, Fabric, DeadSky-Mod)."""
         cfg = self.cfg
         if not cfg.get("version"):
             raise RuntimeError("Bitte eine Version auswählen.")
-        name, uid, token, utype = self.auth()
         self.game = instance_dir(cfg["version"], cfg["fabric"])
         self.game.mkdir(parents=True, exist_ok=True)
         (self.game / "mods").mkdir(exist_ok=True)
@@ -869,6 +870,14 @@ class Core:
         if cfg["fabric"]:
             self.ensure_fabric_api()
             install_bundled_mods(cfg["version"], self.game / "mods", self.log)
+        return vid, v, classpath, ndir, game_assets, java
+
+    def launch(self):
+        cfg = self.cfg
+        if not cfg.get("version"):
+            raise RuntimeError("Bitte eine Version auswählen.")
+        name, uid, token, utype = self.auth()
+        vid, v, classpath, ndir, game_assets, java = self.prepare()
 
         vars_ = {
             "auth_player_name": name, "version_name": vid, "game_directory": str(self.game),
@@ -901,6 +910,8 @@ class Core:
 
 # --------------------------------------------------------------------------- Web-Oberfläche
 FEATURES = [
+    {"title": "Replay", "tag": "Neu", "desc": "Spiele aufnehmen und später mit freier Kamera ansehen. ReplayMod oder Flashback mit einem Klick installieren, eigene Oberfläche im Launcher und im Spiel."},
+    {"title": "Eigener Ladebildschirm", "tag": "Neu", "desc": "DeadSky-Ladebalken beim Start und \"DeadSky Client\" über dem Minecraft-Logo."},
     {"title": "Ingame-Menü (Rechts-Shift)", "tag": "Menü", "desc": "Alle Funktionen per Klick ein- und ausschalten, mit HUD-Editor und Freundesliste."},
     {"title": "Rainbow-Effekte", "tag": "Render", "desc": "Block-Rahmen, Oberfläche, Spielernamen und HUD-Texte in Regenbogenfarben."},
     {"title": "Frei verschiebbares HUD", "tag": "HUD", "desc": "FPS, Koordinaten, CPS, Ping, Tasten, Rüstung und Items per Maus platzieren."},
@@ -912,7 +923,7 @@ FEATURES = [
 ]
 
 CONFIG_TYPES = {"mode": str, "name": str, "version": str, "snapshots": bool, "fabric": bool, "ram": int,
-                "java": str, "jvm_args": str, "ms_client_id": str, "onboarded": bool, "cf_key": str, "hub_addr": str,
+                "java": str, "jvm_args": str, "ms_client_id": str, "onboarded": bool, "setup_done": bool, "cf_key": str, "hub_addr": str,
                 "hub_key": str, "allow_offline": bool}
 SECRET_KEYS = ("ms_account", "hub_secret", "hub_id")
 
@@ -1088,6 +1099,37 @@ def open_window(url):
     return False
 
 
+# ---- Replay (bestehende Replay-Mods von Modrinth, mit eigener Oberfläche im Launcher) ----
+REPLAY_BACKENDS = [("replaymod", "ReplayMod"), ("flashback", "Flashback")]
+
+
+def replay_dirs(mc):
+    inst = instance_dir(mc, True)
+    return [inst / "replay_recordings", inst / "flashback" / "replays"]
+
+
+def replay_installed(mods: Path):
+    """Welche Replay-Mods liegen im Mods-Ordner? (Liste der Slugs)"""
+    found = []
+    for slug, _title in REPLAY_BACKENDS:
+        meta = meta_load(mods)
+        if is_installed(mods, meta, "modrinth", slug) or (
+                mods.is_dir() and any(p.name.lower().startswith(slug) for p in mods.glob("*.jar"))):
+            found.append(slug)
+    return found
+
+
+def replay_recordings(mc):
+    out = []
+    for d in replay_dirs(mc):
+        if d.is_dir():
+            for p in d.iterdir():
+                if p.is_file() and p.suffix.lower() in (".mcpr", ".zip"):
+                    st = p.stat()
+                    out.append({"name": p.name, "dir": d.name, "size": st.st_size, "time": int(st.st_mtime)})
+    return sorted(out, key=lambda r: -r["time"])
+
+
 def open_folder(path: Path):
     path.mkdir(parents=True, exist_ok=True)
     if OS_NAME == "windows":
@@ -1219,6 +1261,10 @@ class LauncherApp:
             return self.logout()
         if route == "play":
             return self.play()
+        if route.startswith("replay/"):
+            return self.replay_api(route[7:], q, body)
+        if route == "prepare":
+            return self.prepare_only()
         if route == "stop":
             return self.stop_game()
         if route == "open/instance":
@@ -1375,6 +1421,65 @@ class LauncherApp:
             except Exception:  # noqa: BLE001
                 pass
 
+    def prepare_only(self):
+        """Ersteinrichtung: Standardversion samt Java, Fabric und Mod herunterladen, ohne das Spiel zu starten."""
+        with self.lock:
+            if self.phase != "idle":
+                return {"ok": True}
+            self.phase, self.error = "preparing", ""
+            self.progress = {"label": "Ersteinrichtung", "done": 0, "total": 0}
+            if not self.cfg.get("version"):
+                self.cfg["version"] = DEFAULT_VERSION
+        threading.Thread(target=self._run_prepare, daemon=True).start()
+        return {"ok": True}
+
+    def _run_prepare(self):
+        try:
+            self.log("Ersteinrichtung: Minecraft, Java und DeadSky-Mod werden installiert ...")
+            Core(dict(self.cfg), self.log, self._progress).prepare()
+            with self.lock:
+                self.cfg["setup_done"] = True
+                save_cfg(self.cfg)
+            self.log("Ersteinrichtung abgeschlossen. Du kannst jetzt spielen.")
+        except Exception as e:  # noqa: BLE001
+            self.error = str(e) or e.__class__.__name__
+            self.log(f"Ersteinrichtung nicht abgeschlossen: {self.error} (wird beim ersten Spielstart nachgeholt)")
+        finally:
+            self.phase = "idle"
+            self.progress = {"label": "", "done": 0, "total": 0}
+
+    def replay_api(self, what, q, body):
+        mc = (body.get("mc") or q.get("mc") or self.cfg.get("version") or "").strip() or DEFAULT_VERSION
+        mods = self.mods_dir(mc)
+        if what == "status":
+            have = replay_installed(mods)
+            return {"ok": True, "mc": mc, "backends": [{"slug": s_, "title": t, "installed": s_ in have} for s_, t in REPLAY_BACKENDS],
+                    "recordings": replay_recordings(mc)}
+        if what == "install":
+            want = str(body.get("slug") or "")
+            order = [b for b in REPLAY_BACKENDS if not want or b[0] == want] or REPLAY_BACKENDS
+            errors = []
+            for slug, title in order:
+                try:
+                    install_mod({"source": "modrinth", "id": slug, "title": title}, mc, mods, "", self.log)
+                    return {"ok": True, "title": title}
+                except Exception as e:  # noqa: BLE001
+                    errors.append(f"{title}: {e}")
+            return {"ok": False, "error": "Kein Replay-Mod für Minecraft " + mc + " gefunden. " + " | ".join(errors)}
+        if what == "folder":
+            dirs = replay_dirs(mc)
+            open_folder(next((d for d in dirs if d.is_dir()), dirs[0]))
+            return {"ok": True}
+        if what == "delete":
+            name = os.path.basename(str(body.get("name", "")))
+            for d in replay_dirs(mc):
+                target = d / name
+                if name and target.is_file() and target.suffix.lower() in (".mcpr", ".zip"):
+                    target.unlink()
+                    return {"ok": True}
+            return {"ok": False, "error": "Aufnahme nicht gefunden."}
+        return {"ok": False, "error": "Unbekannt."}
+
     def stop_game(self):
         proc = self.proc
         if proc and proc.poll() is None:
@@ -1484,10 +1589,10 @@ def choose_install_dir():
         for d, _ in drives:
             if d.upper().startswith("C"):
                 default = default_data_dir()
-    result = {"path": None}
+    result = {"path": None, "shortcut": True}
     win = tk.Tk()
     win.title(LAUNCHER_NAME + " - Installation")
-    win.geometry("520x300")
+    win.geometry("520x330")
     win.resizable(False, False)
     win.configure(bg="#0b0820")
     bg, fg, sub = "#0b0820", "#ffffff", "#b9b4e6"
@@ -1514,6 +1619,10 @@ def choose_install_dir():
             p = Path(folder)
             var.set(str(p if p.name.lower() == "deadsky" else p / "DeadSky"))
     ttk.Button(win, text="Ordner suchen ...", command=browse).pack(pady=6)
+    short = tk.BooleanVar(value=True)
+    if FROZEN and OS_NAME == "windows":
+        tk.Checkbutton(win, text="Verknüpfung auf dem Desktop erstellen", variable=short, bg=bg, fg=sub,
+                       selectcolor=bg, activebackground=bg, activeforeground=fg).pack()
     note = tk.Label(win, text="", bg=bg, fg="#ff8f8f", font=("Segoe UI", 9))
     note.pack()
 
@@ -1530,23 +1639,44 @@ def choose_install_dir():
             return
         if free < 2 and not messagebox.askyesno(LAUNCHER_NAME, f"Nur {free:.1f} GB frei. Trotzdem hier installieren?"):
             return
-        result["path"] = target
+        result["path"], result["shortcut"] = target, bool(short.get())
         win.destroy()
     ttk.Button(win, text="Installieren", command=accept).pack(pady=8)
     win.protocol("WM_DELETE_WINDOW", win.destroy)
     win.mainloop()
-    return result["path"]
+    return (result["path"], result["shortcut"]) if result["path"] else None
+
+
+def install_self(target: Path, shortcut: bool):
+    """Kopiert die Programmdatei in den Installationsordner und legt auf Wunsch eine Desktop-Verknüpfung an."""
+    if not FROZEN:
+        return
+    try:
+        exe = Path(sys.executable)
+        dest = target / exe.name
+        if exe.resolve() != dest.resolve():
+            shutil.copy2(exe, dest)
+        if shortcut and OS_NAME == "windows":
+            ps = ("$d=[Environment]::GetFolderPath('Desktop');"
+                  "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"$d\\DeadSky Client.lnk\");"
+                  f"$s.TargetPath='{dest}';$s.WorkingDirectory='{target}';$s.Save()")
+            subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, timeout=60,
+                           stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def first_run_setup(force=False):
     """Fragt beim ersten Start nach dem Installationsordner und merkt ihn sich."""
     if not force and (pointer_file().exists() or (default_data_dir() / "launcher_config.json").exists()):
         return
-    chosen = choose_install_dir()
-    if chosen is None:
+    picked = choose_install_dir()
+    if picked is None:
         if force:
             return
-        chosen = default_data_dir()   # Fenster geschlossen oder tkinter fehlt: Standardordner
+        chosen, shortcut = default_data_dir(), False   # Fenster geschlossen oder tkinter fehlt: Standardordner
+    else:
+        chosen, shortcut = picked
     try:
         pointer_file().parent.mkdir(parents=True, exist_ok=True)
         pointer_file().write_text(str(chosen), encoding="utf-8")
