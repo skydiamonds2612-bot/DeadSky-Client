@@ -54,12 +54,57 @@ public abstract class Module {
     public void tick(MinecraftClient mc) {
     }
 
-    /** Textzeilen fuer die HUD-Liste oben links. */
-    public void info(MinecraftClient mc, List<String> lines) {
+    // ---- HUD-Elemente (frei verschiebbar im HUD-Editor) ----
+    private int[] pos;
+
+    public boolean isHud() {
+        return false;
     }
 
-    /** Eigene Zeichnung auf dem HUD (z. B. Tasten-Anzeige). */
-    public void render(DrawContext context, MinecraftClient mc) {
+    public int hudWidth(MinecraftClient mc) {
+        return 0;
+    }
+
+    public int hudHeight(MinecraftClient mc) {
+        return 0;
+    }
+
+    /** Zeichnet das Element mit der linken oberen Ecke bei (x, y). */
+    public void renderHud(DrawContext context, MinecraftClient mc, int x, int y) {
+    }
+
+    protected int defaultX(int sw, int sh) {
+        return 4;
+    }
+
+    protected int defaultY(int sw, int sh) {
+        return 4;
+    }
+
+    public int hudX(MinecraftClient mc, int sw, int sh) {
+        int x = pos != null ? pos[0] : defaultX(sw, sh);
+        return Math.max(0, Math.min(x, Math.max(0, sw - hudWidth(mc))));
+    }
+
+    public int hudY(MinecraftClient mc, int sw, int sh) {
+        int y = pos != null ? pos[1] : defaultY(sw, sh);
+        return Math.max(0, Math.min(y, Math.max(0, sh - hudHeight(mc))));
+    }
+
+    public void setHudPos(int x, int y) {
+        pos = new int[]{x, y};
+    }
+
+    public void resetHudPos() {
+        pos = null;
+    }
+
+    public int[] hudPosOrNull() {
+        return pos;
+    }
+
+    void loadHudPos(int[] p) {
+        pos = p;
     }
 
     protected void onEnable() {

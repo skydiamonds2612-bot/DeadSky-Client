@@ -1,13 +1,9 @@
 package dev.deadsky.client.module.impl;
 
 import dev.deadsky.client.module.Module;
+import dev.deadsky.client.util.OutlineCompat;
 import dev.deadsky.client.util.Rainbow;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.WorldRenderer;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.util.shape.VoxelShape;
 
 public class RainbowBlockOutlineModule extends Module {
     public static boolean active;
@@ -21,15 +17,7 @@ public class RainbowBlockOutlineModule extends Module {
                 if (!active || ctx.consumers() == null) {
                     return true;
                 }
-                VoxelShape shape = outline.blockState().getOutlineShape(
-                        ctx.world(), outline.blockPos(), ShapeContext.of(outline.entity()));
-                VertexConsumer vc = ctx.consumers().getBuffer(RenderLayer.getLines());
-                float[] c = Rainbow.floats(0f);
-                WorldRenderer.drawShapeOutline(ctx.matrixStack(), vc, shape,
-                        outline.blockPos().getX() - outline.cameraX(),
-                        outline.blockPos().getY() - outline.cameraY(),
-                        outline.blockPos().getZ() - outline.cameraZ(),
-                        c[0], c[1], c[2], 1.0f, true);
+                OutlineCompat.draw(ctx, outline, Rainbow.floats(0f));
                 return false;
             });
         }

@@ -1,4 +1,4 @@
-# DeadSky Client (v1)
+# DeadSky Client (v2)
 
 Minecraft-Java-Launcher im modernen Look (Lunar/NoRisk-Stil) mit Mod-Manager (Modrinth + CurseForge),
 eigenem Fabric-Client-Mod (Ingame-Menü, Rainbow-Features) und Freundesliste mit Fake-LAN.
@@ -7,7 +7,7 @@ eigenem Fabric-Client-Mod (Ingame-Menü, Rainbow-Features) und Freundesliste mit
 1. Zip entpacken.
 2. Windows: `Start-Windows.bat` doppelklicken (installiert Python beim ersten Mal selbst, danach nochmal doppelklicken).
    Mac/Linux: `Start-Mac-Linux.command` ausführen. Oder direkt: `python launcher.py` (Python 3.9+, **kein tkinter nötig**).
-3. Der Launcher öffnet ein eigenes App-Fenster (pywebview/WebView2, richtet die `.bat` beim ersten Start selbst ein). Fehlt das, wird Edge/Chrome/Brave im App-Modus oder der Standardbrowser genutzt. Die fertige `.exe` aus dem GitHub-Build hat das Fenster schon eingebaut.
+3. Die fertige `DeadSky-Client.exe` ist ein einzelnes, eigenständiges Programm mit eigenem Fenster (kein Browser, kein Fallback; bei einem Problem zeigt sie eine Fehlermeldung). Beim Skript-Start (`python launcher.py`) öffnet der Launcher ein eigenes App-Fenster (pywebview/WebView2, richtet die `.bat` beim ersten Start selbst ein). Fehlt das, wird Edge/Chrome/Brave im App-Modus oder der Standardbrowser genutzt. Die fertige `.exe` aus dem GitHub-Build hat das Fenster schon eingebaut.
 
 ## Für Spieler
 - **Home**: Version wählen, **SPIELEN**. Beim ersten Start lädt der Launcher Minecraft, Java und Fabric (+ Fabric API) selbst.
@@ -17,10 +17,16 @@ eigenem Fabric-Client-Mod (Ingame-Menü, Rainbow-Features) und Freundesliste mit
 Beim ersten Start fragt der Launcher, auf welchem Laufwerk/Ordner alles gespeichert wird (C:, D:, E: ...). Die Wahl merkt er sich in `%APPDATA%\DeadSky-Ort.txt`; mit `--setup` (z. B. `DeadSky-Client.exe --setup`) kann man den Ort neu wählen (vorhandene Daten werden nicht verschoben).
 Standard-Ort ohne Auswahl: `%APPDATA%\.deadsky` (Windows), `~/Library/Application Support/deadsky` (macOS), `~/.deadsky` (Linux).
 
-### Im Spiel (DeadSky-Mod, Fabric 1.20.1 / 1.20.4 / 1.21.1 / 1.21.4)
-- **Rechts-Shift** öffnet das DeadSky-Menü (Kategorien HUD / Render / Bewegung):
-  FPS, Koordinaten, CPS, Ping, Tasten-Anzeige, Auto-Sprint, Zoom (C), Fullbright,
+### Im Spiel (DeadSky-Mod, Fabric 1.20 bis 1.21.4)
+Jar-Dateien werden für 1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.3 und 1.21.4 gebaut und decken jeweils die Nachbarversionen mit ab (1.20-1.21.4 komplett; Zuordnung: `MOD_COVERS` in `launcher.py`). 1.21.5 und neuer sind noch nicht portiert.
+- **Rechts-Shift** öffnet das DeadSky-Menü (Kategorien HUD / Info / Bauen / Render / Bewegung, mit Seitenwechsel unten):
+  FPS, Koordinaten, CPS, Ping, Tasten-Anzeige, **Rüstungs-HUD** (mit Haltbarkeit), **Item-HUD** (Totems, Pfeile, Item in der Hand),
+  **Info-Anzeigen** (Uhrzeit, Sitzung, RAM, Speed, Server, Weltzeit, Lichtstufe, Block-Info, Todespunkt, Rüstungs-Warnung),
+  **Fast Place**, **Fast Break** (nur Kreativ), Auto-Sprint, Zoom (C), Fullbright, Kein View-Bobbing, Kein Schaden-Wackeln,
+  HUD-Hintergrund, **Rainbow HUD-Text**,
   **Rainbow Block Outline**, **Rainbow GUI**, **Rainbow Playernames**.
+- **HUD-Editor** (Knopf im DeadSky-Menü): alle HUD-Elemente (FPS, Tasten, Rüstung, Items ...) mit der Maus verschieben, Rechtsklick setzt zurück.
+- Fast Place und Fast Break sind standardmäßig aus; viele Server verbieten solche Funktionen.
 - Im Hauptmenü und Pausemenü oben rechts: **DeadSky Freunde** und **DeadSky Menü**.
 
 ### Freunde & Fake-LAN
@@ -37,6 +43,7 @@ Spieler mit Offline-Konto können nur beitreten, wenn in den Einstellungen „Of
 (schwächt die Anmeldeprüfung der gehosteten Welt).
 
 ### Microsoft-Login (Online-Modus)
+Beim allerersten Start (wenn eine App-Kennung eingebaut ist) fragt der Launcher sofort nach der Microsoft-Anmeldung; mit „Später / Offline spielen“ überspringt man das.
 Spieler müssen nichts eintragen: Im Launcher unter Einstellungen auf **Microsoft** umstellen, es erscheint ein
 Fenster mit einem Code und einem Knopf zur Microsoft-Anmeldeseite. Danach merkt sich der Launcher das Konto.
 Damit das ohne Eingabe funktioniert, muss **einmal vom Entwickler** eine Azure-App registriert und ihre

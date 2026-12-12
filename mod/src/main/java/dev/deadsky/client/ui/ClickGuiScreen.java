@@ -16,11 +16,11 @@ import java.util.List;
 
 /** DeadSky-Menue (Rechts-Shift): Kategorien links, Funktionen als Schalter rechts. */
 public class ClickGuiScreen extends Screen {
-    private static final String[] CATEGORIES = {"HUD", "Render", "Bewegung"};
+    private static final String[] CATEGORIES = {"HUD", "Info", "Bauen", "Render", "Bewegung"};
     private static int selected;
-    private static final int W = 360, H = 220, SIDE = 90, ROW = 26;
+    private static final int W = 360, H = 220, SIDE = 90, ROW = 26, PER_PAGE = 6;
 
-    private int px, py, scroll;
+    private int px, py, page;
 
     public ClickGuiScreen() {
         super(Text.literal("DeadSky Client"));
@@ -30,7 +30,7 @@ public class ClickGuiScreen extends Screen {
     protected void init() {
         px = (width - W) / 2;
         py = (height - H) / 2;
-        scroll = 0;
+        page = 0;
     }
 
     @Override
@@ -74,20 +74,25 @@ public class ClickGuiScreen extends Screen {
                 ctx.fill(px + 4, y, px + SIDE - 4, y + 20, 0x22FFFFFF);
             }
             ctx.drawTextWithShadow(textRenderer, CATEGORIES[i], px + 14, y + 6, sel ? 0xFFFFFFFF : 0xFFAAA6D0);
-            y += 24;
+            y += 22;
         }
+        boolean eh = inside(mouseX, mouseY, px + 4, py + H - 52, SIDE - 8, 20);
+        ctx.fill(px + 4, py + H - 52, px + SIDE - 4, py + H - 32, eh ? 0xAA6C5CE7 : 0x666C5CE7);
+        ctx.drawCenteredTextWithShadow(textRenderer, "HUD-Editor", px + SIDE / 2, py + H - 46, 0xFFFFFFFF);
         boolean fh = inside(mouseX, mouseY, px + 4, py + H - 28, SIDE - 8, 20);
         ctx.fill(px + 4, py + H - 28, px + SIDE - 4, py + H - 8, fh ? 0xAA00B894 : 0x6600B894);
         ctx.drawCenteredTextWithShadow(textRenderer, "Freunde", px + SIDE / 2, py + H - 22, 0xFFFFFFFF);
 
-        List<Module> mods = current();
+        List<Module> all = current();
+        int pages = Math.max(1, (all.size() + PER_PAGE - 1) / PER_PAGE);
+        page = Math.max(0, Math.min(page, pages - 1));
+        List<Module> mods = all.subList(page * PER_PAGE, Math.min(all.size(), (page + 1) * PER_PAGE));
         int x0 = px + SIDE + 10, x1 = px + W - 10;
-        int top = py + 12, bottom = py + H - 12;
-        ctx.enableScissor(px + SIDE, top - 4, px + W, bottom + 4);
-        int ry = top - scroll;
+        int top = py + 12;
+        int ry = top;
         for (Module m : mods) {
             boolean on = m.isEnabled();
-            boolean hover = inside(mouseX, mouseY, x0, ry, x1 - x0, ROW - 3) && mouseY >= top && mouseY <= bottom;
+            boolean hover = inside(mouseX, mouseY, x0, ry, x1 - x0, ROW - 3);
             ctx.fill(x0, ry, x1, ry + ROW - 3, hover ? 0xFF211B40 : 0xFF181332);
             ctx.drawTextWithShadow(textRenderer, m.name, x0 + 8, ry + 4, 0xFFFFFFFF);
             String desc = textRenderer.trimToWidth(m.description, x1 - x0 - 60);
@@ -98,9 +103,16 @@ public class ClickGuiScreen extends Screen {
             ctx.fill(kx, ty + 2, kx + 10, ty + 10, 0xFFFFFFFF);
             ry += ROW;
         }
-        ctx.disableScissor();
-        if (mods.isEmpty()) {
+        if (all.isEmpty()) {
             ctx.drawTextWithShadow(textRenderer, "Keine Funktionen.", x0, top, 0xFF8A86B0);
+        }
+        if (pages > 1) {
+            int by = py + H - 24;
+            ctx.fill(x0, by, x0 + 18, by + 14, page > 0 ? 0xFF3A3560 : 0xFF1B1735);
+            ctx.drawCenteredTextWithShadow(textRenderer, "<", x0 + 9, by + 3, 0xFFFFFFFF);
+            ctx.drawCenteredTextWithShadow(textRenderer, (page + 1) + " / " + pages, x0 + 48, by + 3, 0xFFB9B4E6);
+            ctx.fill(x0 + 78, by, x0 + 96, by + 14, page < pages - 1 ? 0xFF3A3560 : 0xFF1B1735);
+            ctx.drawCenteredTextWithShadow(textRenderer, ">", x0 + 87, by + 3, 0xFFFFFFFF);
         }
         ctx.drawTextWithShadow(textRenderer, "Rechts-Shift: schließen", px + W - 110, py + H - 11, 0x66FFFFFF);
     }
@@ -116,19 +128,35 @@ public class ClickGuiScreen extends Screen {
             for (int i = 0; i < CATEGORIES.length; i++) {
                 if (inside(mx, my, px + 4, y, SIDE - 8, 20)) {
                     selected = i;
-                    scroll = 0;
+                    page = 0;
                     return true;
                 }
-                y += 24;
+                y += 22;
             }
             if (inside(mx, my, px + 4, py + H - 28, SIDE - 8, 20)) {
                 MinecraftClient.getInstance().setScreen(new FriendsScreen(this));
                 return true;
             }
-            int x0 = px + SIDE + 10, x1 = px + W - 10, top = py + 12, bottom = py + H - 12;
-            int ry = top - scroll;
-            for (Module m : current()) {
-                if (my >= top && my <= bottom && inside(mx, my, x0, ry, x1 - x0, ROW - 3)) {
+            if (inside(mx, my, px + 4, py + H - 52, SIDE - 8, 20)) {
+                MinecraftClient.getInstance().setScreen(new HudEditorScreen(this));
+                return true;
+            }
+            int x0 = px + SIDE + 10, x1 = px + W - 10, top = py + 12;
+            List<Module> all = current();
+            int pages = Math.max(1, (all.size() + PER_PAGE - 1) / PER_PAGE);
+            int by = py + H - 24;
+            if (pages > 1 && inside(mx, my, x0, by, 18, 14) && page > 0) {
+                page--;
+                return true;
+            }
+            if (pages > 1 && inside(mx, my, x0 + 78, by, 18, 14) && page < pages - 1) {
+                page++;
+                return true;
+            }
+            int ry = top;
+            for (Module m : all.subList(Math.min(page, pages - 1) * PER_PAGE,
+                    Math.min(all.size(), (Math.min(page, pages - 1) + 1) * PER_PAGE))) {
+                if (inside(mx, my, x0, ry, x1 - x0, ROW - 3)) {
                     m.toggle();
                     return true;
                 }
@@ -136,13 +164,6 @@ public class ClickGuiScreen extends Screen {
             }
         }
         return super.mouseClicked(mx, my, button);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mx, double my, double h, double v) {
-        int max = Math.max(0, current().size() * ROW - (H - 24));
-        scroll = Math.max(0, Math.min(max, scroll - (int) (v * 12)));
-        return true;
     }
 
     @Override

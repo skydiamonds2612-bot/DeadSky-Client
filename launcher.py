@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-DeadSky Client (v1) - ein schlanker Minecraft-Java-Launcher (nur Python-Standardbibliothek).
+DeadSky Client (v2) - ein schlanker Minecraft-Java-Launcher (nur Python-Standardbibliothek).
 
 Funktionen
   * Lädt den OFFIZIELLEN Minecraft-Client, Bibliotheken, Assets und die passende Java-Runtime von Mojang
@@ -51,7 +51,7 @@ import hub_client
 
 # --------------------------------------------------------------------------- Konstanten
 LAUNCHER_NAME = "DeadSky Client"
-LAUNCHER_VERSION = "1"
+LAUNCHER_VERSION = "2"
 UA = f"DeadSkyClient/{LAUNCHER_VERSION}"
 
 MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
@@ -137,6 +137,7 @@ DEFAULT_CFG = {
     "java": "",
     "jvm_args": "",
     "ms_client_id": "",
+    "onboarded": False,
     "ms_account": {},
     "cf_key": "",
     "allow_offline": None,   # None = automatisch (an, wenn Offline-Konto)
@@ -330,7 +331,7 @@ def ms_builtin_id():
     return ""
 
 
-def ms_device_flow(client_id, log, prompt=None):
+def ms_device_flow(client_id, log, prompt=None, cancelled=None):
     r = http_json(MS_DEVICE_URL, {"client_id": client_id, "scope": MS_SCOPE}, form=True)
     if "device_code" not in r:
         raise RuntimeError(f"Microsoft-Login nicht möglich: {r.get('error_description', r)}")
@@ -345,6 +346,10 @@ def ms_device_flow(client_id, log, prompt=None):
     deadline = time.time() + int(r.get("expires_in", 900))
     while time.time() < deadline:
         time.sleep(interval)
+        if cancelled and cancelled():
+            if prompt:
+                prompt(None)
+            raise RuntimeError("Anmeldung abgebrochen.")
         t = http_json(MS_TOKEN_URL, {
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
             "client_id": client_id, "device_code": r["device_code"]}, form=True)
@@ -366,7 +371,7 @@ def ms_device_flow(client_id, log, prompt=None):
     raise RuntimeError("Login-Code abgelaufen.")
 
 
-def ms_login(cfg, log, prompt=None):
+def ms_login(cfg, log, prompt=None, cancelled=None):
     """Gibt (name, uuid, minecraft_token) zurück."""
     cid = cfg.get("ms_client_id", "").strip() or ms_builtin_id()
     if not cid:
@@ -380,7 +385,7 @@ def ms_login(cfg, log, prompt=None):
         if "access_token" in t:
             tok = t
     if tok is None:
-        tok = ms_device_flow(cid, log, prompt)
+        tok = ms_device_flow(cid, log, prompt, cancelled)
     acc["refresh_token"] = tok.get("refresh_token", acc.get("refresh_token", ""))
 
     xbl = http_json(XBL_URL, {"Properties": {"AuthMethod": "RPS", "SiteName": "user.auth.xboxlive.com",
@@ -549,20 +554,40 @@ def install_mod(hit, mc, mods: Path, key, log, top=True, seen=None):
     log(f"Installiert: {fn}")
 
 
+# Welche Minecraft-Versionen eine mitgelieferte Mod-Jar abdeckt (Schlüssel = Version, gegen die sie gebaut wurde).
+MOD_COVERS = {
+    "1.20.1": ["1.20", "1.20.1"],
+    "1.20.4": ["1.20.2", "1.20.3", "1.20.4"],
+    "1.20.6": ["1.20.5", "1.20.6"],
+    "1.21.1": ["1.21", "1.21.1"],
+    "1.21.3": ["1.21.2", "1.21.3"],
+    "1.21.4": ["1.21.4"],
+}
+
+
+def _jar_key(p: Path):
+    m = re.match(r"deadsky-client-(.+?)-\d", p.name)
+    return m.group(1) if m else None
+
+
 def bundled_mod_jars(mc):
+    """Mitgelieferte Jar(s), die zur Minecraft-Version passen (auch wenn sie für eine Nachbarversion gebaut wurde)."""
     if not BUNDLED_MODS.is_dir():
         return []
-    return sorted(p for p in BUNDLED_MODS.glob(f"deadsky-client-{glob_escape(mc)}-*.jar")
-                  if "sources" not in p.name and "dev" not in p.name)
+    keys = {k for k, covered in MOD_COVERS.items() if mc == k or mc in covered}
+    keys.add(mc)
+    return sorted(p for p in BUNDLED_MODS.glob("deadsky-client-*.jar")
+                  if _jar_key(p) in keys and "sources" not in p.name and "dev" not in p.name)
 
 
 def bundled_versions():
     out = set()
     if BUNDLED_MODS.is_dir():
         for p in BUNDLED_MODS.glob("deadsky-client-*.jar"):
-            m = re.match(r"deadsky-client-(.+?)-\d", p.name)
-            if m and "sources" not in p.name:
-                out.add(m.group(1))
+            key = _jar_key(p)
+            if key and "sources" not in p.name:
+                out.add(key)
+                out.update(MOD_COVERS.get(key, []))
     return out
 
 
@@ -876,16 +901,18 @@ class Core:
 
 # --------------------------------------------------------------------------- Web-Oberfläche
 FEATURES = [
-    {"title": "Rainbow Block Outline", "tag": "Render", "desc": "Der anvisierte Block bekommt eine Regenbogen-Umrandung."},
-    {"title": "Rainbow GUI", "tag": "Render", "desc": "HUD, Hotbar und Leisten leuchten in Regenbogenfarben."},
-    {"title": "Rainbow Playernames", "tag": "Render", "desc": "Spielernamen über den Köpfen als Farbverlauf."},
+    {"title": "Ingame-Menü (Rechts-Shift)", "tag": "Menü", "desc": "Alle Funktionen per Klick ein- und ausschalten, mit HUD-Editor und Freundesliste."},
+    {"title": "Rainbow-Effekte", "tag": "Render", "desc": "Block-Rahmen, Oberfläche, Spielernamen und HUD-Texte in Regenbogenfarben."},
+    {"title": "Frei verschiebbares HUD", "tag": "HUD", "desc": "FPS, Koordinaten, CPS, Ping, Tasten, Rüstung und Items per Maus platzieren."},
+    {"title": "Rüstungs- & Item-HUD", "tag": "HUD", "desc": "Haltbarkeit deiner Rüstung, Totems, Pfeile und Anzahl des Hand-Items."},
+    {"title": "Info-Anzeigen", "tag": "Info", "desc": "Uhrzeit, Sitzung, RAM, Speed, Server, Weltzeit, Licht, Block-Info, Todespunkt."},
+    {"title": "Fast Place & Fast Break", "tag": "Bauen", "desc": "Ohne Wartezeit bauen, Abbauen im Kreativmodus ohne Pause (auf Servern erlaubt?)."},
     {"title": "Freunde & Einladungen", "tag": "Social", "desc": "Lade Freunde in deine Welt ein - wie LAN, aber übers Internet."},
-    {"title": "HUD-Module", "tag": "HUD", "desc": "FPS, Koordinaten, CPS, Ping und Tasten-Anzeige."},
-    {"title": "Zoom & Fullbright", "tag": "Render", "desc": "C zum Zoomen, Fullbright für dunkle Höhlen."},
+    {"title": "Komfort", "tag": "Render", "desc": "Zoom (C), Fullbright, Auto-Sprint, kein View-Bobbing, kein Schaden-Wackeln."},
 ]
 
 CONFIG_TYPES = {"mode": str, "name": str, "version": str, "snapshots": bool, "fabric": bool, "ram": int,
-                "java": str, "jvm_args": str, "ms_client_id": str, "cf_key": str, "hub_addr": str,
+                "java": str, "jvm_args": str, "ms_client_id": str, "onboarded": bool, "cf_key": str, "hub_addr": str,
                 "hub_key": str, "allow_offline": bool}
 SECRET_KEYS = ("ms_account", "hub_secret", "hub_id")
 
@@ -1002,18 +1029,26 @@ def install_webview2():
     return state["ok"]
 
 
+NATIVE_ERROR = ""
+FROZEN = bool(getattr(sys, "frozen", False))   # True in der fertigen Programmdatei (.exe)
+
+
 def native_window(url):
     """Eigenes App-Fenster über pywebview (Edge WebView2 / WebKit). Blockiert, bis das Fenster geschlossen wird.
 
     Gibt False zurück, wenn pywebview fehlt oder nicht starten kann (dann wird der Browser-Weg genutzt).
     """
+    global NATIVE_ERROR
     if os.environ.get("DEADSKY_BROWSER") == "1":
+        NATIVE_ERROR = "DEADSKY_BROWSER=1 gesetzt."
         return False
     try:
         import webview  # pywebview
         if not webview2_installed():
             install_webview2()
             if not webview2_installed():
+                NATIVE_ERROR = ("Die Windows-Komponente WebView2 fehlt und konnte nicht installiert werden "
+                                "(Windows-Rückfrage abgelehnt oder keine Internetverbindung?).")
                 return False
         webview.create_window(LAUNCHER_NAME, url, width=1200, height=760, min_size=(960, 620),
                               background_color="#0b0820")
@@ -1022,6 +1057,8 @@ def native_window(url):
         webview.start(storage_path=str(store))
         return True
     except Exception:  # noqa: BLE001
+        import traceback
+        NATIVE_ERROR = traceback.format_exc()
         return False
 
 
@@ -1070,6 +1107,7 @@ class LauncherApp:
         self.login = None          # {'url','code'} solange auf die Microsoft-Anmeldung gewartet wird
         self.login_busy = False
         self.login_error = ""
+        self.login_cancel = False
         self.log_n = 0
         self.progress = {"label": "", "done": 0, "total": 0}
         self.phase = "idle"          # idle | preparing | running
@@ -1175,6 +1213,8 @@ class LauncherApp:
             return self.set_config(body) if method == "POST" else {"ok": True, "cfg": self.public_cfg()}
         if route == "login":
             return self.start_login()
+        if route == "login_cancel":
+            return self.cancel_login()
         if route == "logout":
             return self.logout()
         if route == "play":
@@ -1206,23 +1246,34 @@ class LauncherApp:
         with self.lock:
             if self.login_busy:
                 return {"ok": True}
-            self.login_busy, self.login_error = True, ""
+            self.login_busy, self.login_error, self.login_cancel = True, "", False
 
         def work():
             try:
                 self.log("Microsoft-Login ...")
-                name, _uid, _tok = ms_login(self.cfg, self.log, self.set_login_prompt)
+                name, _uid, _tok = ms_login(self.cfg, self.log, self.set_login_prompt, lambda: self.login_cancel)
                 with self.lock:
+                    self.cfg["onboarded"] = True
                     save_cfg(self.cfg)
                 self.log(f"Angemeldet als {name}")
             except Exception as e:  # noqa: BLE001
-                self.login_error = str(e)
-                self.log(f"Microsoft-Login fehlgeschlagen: {e}")
+                if not self.login_cancel:
+                    self.login_error = str(e)
+                    self.log(f"Microsoft-Login fehlgeschlagen: {e}")
             finally:
                 self.login, self.login_busy = None, False
 
         threading.Thread(target=work, daemon=True).start()
         return {"ok": True}
+
+    def cancel_login(self):
+        """Anmeldung abbrechen und offline weiterspielen (merkt sich, dass die Ersteinrichtung erledigt ist)."""
+        self.login_cancel = True
+        self.login = None
+        with self.lock:
+            self.cfg["mode"], self.cfg["onboarded"] = "offline", True
+            save_cfg(self.cfg)
+        return {"ok": True, "cfg": self.public_cfg()}
 
     def logout(self):
         with self.lock:
@@ -1346,6 +1397,10 @@ class LauncherApp:
                 hits = mr_search(query, mc)
             else:
                 hits = cf_search(query, mc, self.cfg.get("cf_key", ""))
+            mods = self.mods_dir(mc)
+            meta = meta_load(mods)
+            for h in hits:
+                h["installed"] = is_installed(mods, meta, h.get("source", source), h.get("id"))
             return {"ok": True, "hits": hits}
         if what == "install":
             hit = {k: body.get(k) for k in ("source", "id", "title", "page", "desc", "author")}
@@ -1500,14 +1555,49 @@ def first_run_setup(force=False):
     set_root(chosen)
 
 
+def selftest():
+    """Prüft für die Build-Pipeline, dass alle Teile in der Programmdatei stecken. Ergebnis in %TEMP%/deadsky-selftest.txt."""
+    lines, ok = [], True
+
+    def check(name, fn):
+        nonlocal ok
+        try:
+            lines.append(f"OK     {name}: {fn() or ''}")
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            lines.append(f"FEHLER {name}: {e!r}")
+
+    def need(path):
+        if not path.exists():
+            raise FileNotFoundError(path)
+        return str(path)
+
+    check("ui/index.html", lambda: need(UI_DIR / "index.html"))
+    check("pywebview", lambda: __import__("webview").__name__)
+    if OS_NAME == "windows":
+        check("pythonnet (clr)", lambda: __import__("clr").__name__)
+    check("hub_client", lambda: __import__("hub_client").__name__)
+    jars = sorted(p.name for p in BUNDLED_MODS.glob("*.jar"))
+    lines.append("OK     bundled_mods: " + (", ".join(jars) if jars else "KEINE Mod-Jar eingebaut (nur Hinweis)"))
+    check("ms_client_id", lambda: "vorhanden" if ms_builtin_id() else "nicht eingebaut (nur Hinweis)")
+    out = Path(tempfile.gettempdir()) / "deadsky-selftest.txt"
+    out.write_text("\n".join(lines) + f"\nERGEBNIS: {'OK' if ok else 'FEHLER'}\n", encoding="utf-8")
+    return 0 if ok else 1
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if "--selftest" in argv:
+        sys.exit(selftest())
     if "--no-window" not in argv and not existing_instance():
         first_run_setup(force="--setup" in argv)
     ROOT.mkdir(parents=True, exist_ok=True)
     info = existing_instance()
     if info:
-        open_window(f"http://127.0.0.1:{info['port']}/?t={info['token']}")
+        if FROZEN:
+            _message(f"{LAUNCHER_NAME} läuft bereits.", error=False)
+        else:
+            open_window(f"http://127.0.0.1:{info['port']}/?t={info['token']}")
         return
     app = LauncherApp()
     app.start_server()
@@ -1521,6 +1611,15 @@ def main(argv=None):
     else:
         if native_window(url):
             app.last_ping = 0   # Fenster wurde geschlossen -> beenden, sobald nichts mehr läuft
+        elif FROZEN:
+            # Fertige Programmdatei: nie den Browser benutzen, sondern den Grund anzeigen.
+            app.hub.stop()
+            try:
+                (ROOT / "instance.json").unlink()
+            except OSError:
+                pass
+            _crash("Das Programmfenster konnte nicht geöffnet werden:\n" + NATIVE_ERROR)
+            os._exit(1)
         else:
             open_window(url)
     try:
@@ -1534,6 +1633,18 @@ def main(argv=None):
             (ROOT / "instance.json").unlink()
         except OSError:
             pass
+
+
+def _message(text, error=True):
+    if OS_NAME == "windows":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, text, LAUNCHER_NAME, 0x10 if error else 0x40)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+    if sys.stderr:
+        print(text, file=sys.stderr)
 
 
 def _crash(exc_text):

@@ -1,18 +1,18 @@
 package dev.deadsky.client.module.impl;
 
-import dev.deadsky.client.module.Module;
 import dev.deadsky.client.module.ModuleManager;
+import dev.deadsky.client.module.TextHudModule;
 import net.minecraft.client.MinecraftClient;
 
 import java.util.List;
 
-public class FpsModule extends Module {
+public class FpsModule extends TextHudModule {
     public FpsModule() {
-        super("FPS", "Zeigt die Bilder pro Sekunde oben links.", true);
+        super("FPS", "Zeigt die Bilder pro Sekunde.", true, 4);
     }
 
     @Override
-    public void info(MinecraftClient mc, List<String> lines) {
-        lines.add("FPS: " + ModuleManager.getFps());
+    protected void lines(MinecraftClient mc, List<String> out, boolean preview) {
+        out.add("FPS: " + (preview ? 144 : ModuleManager.getFps()));
     }
 }

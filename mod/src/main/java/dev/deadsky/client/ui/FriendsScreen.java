@@ -72,7 +72,6 @@ public class FriendsScreen extends Screen {
 
         codeField = new TextFieldWidget(textRenderer, left, y, 220, 18, Text.literal("Code"));
         codeField.setMaxLength(32);
-        codeField.setPlaceholder(Text.literal("Freundescode eingeben"));
         addDrawableChild(codeField);
         addDrawableChild(ButtonWidget.builder(Text.literal("Hinzufügen"), b -> {
             String c = codeField.getText().trim();
@@ -170,6 +169,9 @@ public class FriendsScreen extends Screen {
                 ctx.drawTextWithShadow(textRenderer, l, left, y + 5, 0xFFDDDDDD);
                 y += 12;
             }
+        }
+        if (codeField != null && codeField.getText().isEmpty() && !codeField.isFocused()) {
+            ctx.drawTextWithShadow(textRenderer, "Freundescode eingeben", codeField.getX() + 4, codeField.getY() + 5, 0xFF777777);
         }
         String m = HubApi.message();
         if (!m.isEmpty()) {

@@ -9,28 +9,45 @@ import net.minecraft.client.option.GameOptions;
 public class KeystrokesModule extends Module {
     private static final int SIZE = 20;
     private static final int GAP = 2;
+    private static final int STEP = SIZE + GAP;
 
     public KeystrokesModule() {
-        super("Tasten-Anzeige", "Zeigt WASD, Maustasten und Leertaste am linken Rand.", true);
+        super("Tasten-Anzeige", "Zeigt WASD, Maustasten und Leertaste.", true);
     }
 
     @Override
-    public void render(DrawContext context, MinecraftClient mc) {
+    public boolean isHud() {
+        return true;
+    }
+
+    @Override
+    public int hudWidth(MinecraftClient mc) {
+        return 3 * SIZE + 2 * GAP;
+    }
+
+    @Override
+    public int hudHeight(MinecraftClient mc) {
+        return 3 * STEP + 14;
+    }
+
+    @Override
+    protected int defaultY(int sw, int sh) {
+        return sh / 2 - 30;
+    }
+
+    @Override
+    public void renderHud(DrawContext context, MinecraftClient mc, int x, int y) {
         GameOptions o = mc.options;
         TextRenderer font = mc.textRenderer;
-        int x = 4;
-        int y = mc.getWindow().getScaledHeight() / 2 - 30;
-        int step = SIZE + GAP;
-
-        box(context, font, "W", x + step, y, SIZE, SIZE, o.forwardKey.isPressed());
-        box(context, font, "A", x, y + step, SIZE, SIZE, o.leftKey.isPressed());
-        box(context, font, "S", x + step, y + step, SIZE, SIZE, o.backKey.isPressed());
-        box(context, font, "D", x + 2 * step, y + step, SIZE, SIZE, o.rightKey.isPressed());
-
+        boolean live = mc.player != null;
+        box(context, font, "W", x + STEP, y, SIZE, SIZE, live && o.forwardKey.isPressed());
+        box(context, font, "A", x, y + STEP, SIZE, SIZE, live && o.leftKey.isPressed());
+        box(context, font, "S", x + STEP, y + STEP, SIZE, SIZE, live && o.backKey.isPressed());
+        box(context, font, "D", x + 2 * STEP, y + STEP, SIZE, SIZE, live && o.rightKey.isPressed());
         int half = (3 * SIZE + 2 * GAP - GAP) / 2;
-        box(context, font, "LMB", x, y + 2 * step, half, SIZE, o.attackKey.isPressed());
-        box(context, font, "RMB", x + half + GAP, y + 2 * step, half, SIZE, o.useKey.isPressed());
-        box(context, font, "SPACE", x, y + 3 * step, 3 * SIZE + 2 * GAP, 14, o.jumpKey.isPressed());
+        box(context, font, "LMB", x, y + 2 * STEP, half, SIZE, live && o.attackKey.isPressed());
+        box(context, font, "RMB", x + half + GAP, y + 2 * STEP, half, SIZE, live && o.useKey.isPressed());
+        box(context, font, "SPACE", x, y + 3 * STEP, 3 * SIZE + 2 * GAP, 14, live && o.jumpKey.isPressed());
     }
 
     private static void box(DrawContext context, TextRenderer font, String label,

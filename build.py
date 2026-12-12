@@ -29,8 +29,12 @@ try:
     cmd[-1:-1] = ["--collect-all", "webview"]
     if sys.platform == "win32":
         cmd[-1:-1] = ["--hidden-import", "clr"]
+    if sys.platform == "win32":
+        cmd[-1:-1] = ["--collect-all", "pythonnet", "--collect-all", "clr_loader"]
 except ImportError:
-    print("Hinweis: 'pywebview' fehlt - das Programm öffnet dann den Browser statt eines eigenen Fensters.")
+    if sys.platform in ("win32", "darwin"):
+        sys.exit("FEHLER: 'pywebview' fehlt (pip install pywebview). Ohne das hätte das Programm kein eigenes Fenster.")
+    print("Hinweis: 'pywebview' fehlt - dieser Linux-Build nutzt den Browser.")
 cmd[-1:-1] = ["--add-data", f"ui{sep}ui"]
 if list(Path("bundled_mods").glob("*.jar")):
     cmd[-1:-1] = ["--add-data", f"bundled_mods{sep}bundled_mods"]
